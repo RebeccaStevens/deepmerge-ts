@@ -102,7 +102,7 @@
     "@eslint/markdown": "8.0.3",
     "@rebeccastevens/eslint-config": "4.0.3",
     "@rollup/plugin-typescript": "12.3.1",
-    "@stylistic/eslint-plugin": "5.10.0",
+    "@stylistic/eslint-plugin": "6.0.1",
     "@types/node": "22.20.5",
     "@typescript-eslint/eslint-plugin": "8.72.1",
     "@typescript-eslint/parser": "8.72.1",
