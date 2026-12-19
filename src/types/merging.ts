@@ -437,13 +437,15 @@ export type DeepMergeMetaData = unknown;
 /**
  * Information about a single merge step, passed to {@link MetaDataUpdater}.
  *
- * - `key` — the property key being merged (e.g. a `Record` property name,
- * an array index for arrays, or `undefined` for the top-level merge).
+ * - `key` — the key being merged: a `Record` property key or a `Map` key
+ * (map keys can be any value, including `undefined`).
  * - `parents` — the input values (in their original positions) that are
- * being merged at this step. For `deepmergeInto` these include the
- * target's value at index 0.
- * - `values` — the candidate values for `key` extracted from `parents`.
- * - `result` — the partial merge result computed so far for this step.
+ * being merged at this step.
+ * - `values` — the candidate values for `key` extracted from `parents`
+ * (for `deepmergeInto`, the target's value is at index 0 when the target
+ * has the key).
+ * - `result` — the partial merge result computed so far for this step
+ * (`deepmergeInto` normally reports the target value being mutated).
  */
 export type DeepMergeMergeInfo = Readonly<{
   key: unknown;
@@ -453,7 +455,7 @@ export type DeepMergeMergeInfo = Readonly<{
 }>;
 
 /**
- * @deprecated Use {@link DeepMergeMergeInfo} instead. Aliased for backwards
- * compatibility and will be removed in a future major release.
+ * @deprecated Use {@link DeepMergeMergeInfo} instead. This alias will be
+ * removed in a future major release.
  */
 export type DeepMergeMetaMetaData = DeepMergeMergeInfo;
