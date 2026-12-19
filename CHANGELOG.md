@@ -1,6 +1,8 @@
 # Changelog
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+## [8.0.3](https://github.com/RebeccaStevens/deepmerge-ts/compare/v8.0.2...v8.0.3) (2026-12-19)
+
 ## [8.0.2](https://github.com/RebeccaStevens/deepmerge-ts/compare/v8.0.1...v8.0.2) (2026-08-21)
 
 
