@@ -302,6 +302,24 @@ describe("deepmergeInto", () => {
     expect(x).toBeInstanceOf(Array);
   });
 
+  it("merges large arrays into the target", () => {
+    const source = Array.from({ length: 200_000 }, () => 1);
+    const target: number[] = [];
+
+    expect(() => deepmergeInto(target, source)).not.toThrow();
+    expect(target).toHaveLength(200_000);
+    expect(target[0]).toBe(1);
+  });
+
+  it("merges large array properties into the target", () => {
+    const target: { tags: number[] } = { tags: [] };
+    const source = { tags: Array.from({ length: 200_000 }, () => 1) };
+
+    expect(() => deepmergeInto(target, source)).not.toThrow();
+    expect(target.tags).toHaveLength(200_000);
+    expect(target.tags[0]).toBe(1);
+  });
+
   it("merges sets by union into target", () => {
     const x = new Set([`one`, `two`]);
     const y = new Set([`one`, `three`]);

@@ -227,7 +227,11 @@ export function mergeArraysInto<Ts extends ReadonlyArray<ReadonlyArray<unknown>>
   // applies) or a clone we made ourselves, so the source can never be
   // touched through this assignment.
   const target = mut_target.value;
-  target.splice(0, target.length, ...result);
+  target.length = result.length;
+  // eslint-disable-next-line unicorn/no-for-loop -- Index assignment avoids push overhead on large arrays.
+  for (let mut_index = 0; mut_index < result.length; mut_index++) {
+    target[mut_index] = result[mut_index];
+  }
 }
 
 /**

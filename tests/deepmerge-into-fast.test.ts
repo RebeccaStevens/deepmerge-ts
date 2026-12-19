@@ -25,6 +25,15 @@ describe("deepmergeIntoFastUnsafe", () => {
     expect(target).toStrictEqual([1, 2, 3, 4]);
   });
 
+  it("merges large arrays into target", () => {
+    const source = Array.from({ length: 200_000 }, () => 1);
+    const target: number[] = [];
+
+    expect(() => deepmergeIntoFastUnsafe(target, source)).not.toThrow();
+    expect(target).toHaveLength(200_000);
+    expect(target[0]).toBe(1);
+  });
+
   it("merges sets into target", () => {
     const target = new Set([1, 2]);
     const source = new Set([2, 3]);
