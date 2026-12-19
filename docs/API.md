@@ -85,13 +85,14 @@ The maximum recursion depth to merge to (defaults to `1000`). Prevents stack exh
 
 Type: `(previousMeta: DeepMergeBuiltInMetaData | undefined, mergeInfo: Readonly<Partial<DeepMergeMergeInfo>>) => DeepMergeBuiltInMetaData` <!-- markdownlint-disable-line MD013 -->
 
-A function used to generate/update metadata passed down the merge tree.
+A function used to generate/update the metadata passed down the merge tree. It receives the previous metadata and
+information about the current merge step and returns the metadata passed to the merge functions for that step.
 
 ### `rootMetaData`
 
-Type: `DeepMergeBuiltInMetaData`
+Type: `DeepMergeBuiltInMetaData` (or your custom metadata type)
 
-The given meta data value will be passed to root level merges.
+The given meta data value will be passed to the root level merge.
 
 ### DeepMergeUtils
 
@@ -101,6 +102,7 @@ This is a set of utility functions that are made available to your custom merge 
 
 These are all the merge functions being used to perform the deepmerge.\
 These will be the custom merge functions you gave, or the default merge functions for options you didn't customize.
+If an option was set to `false`, its merge function is `mergeOthers`.
 
 #### `defaultMergeFunctions`
 
@@ -108,7 +110,8 @@ These are all the merge functions that the default, non-customized `deepmerge` f
 
 #### `metaDataUpdater`
 
-This function is used to update the meta data. Call it with the new meta data when/where applicable.
+This function is used to update the meta data. Call it with the previous meta data and the current merge info; it
+returns the updated meta data.
 
 #### `deepmerge`
 
@@ -136,7 +139,8 @@ to the default merge behavior; `actions.skip` skips merging the current value.
 ## deepmergeIntoCustom(options[, rootMetaData])
 
 Generate a customized `deepmergeInto` function using the given options. The returned function works just like
-`deepmergeInto` except it uses the customized configuration.
+`deepmergeInto` except it uses the customized configuration; unlike `deepmergeInto`, it does not assert the target's
+type.
 
 ### options
 
@@ -205,13 +209,15 @@ The maximum recursion depth to merge to (defaults to `1000`). Prevents stack exh
 
 Type: `(previousMeta: DeepMergeBuiltInMetaData | undefined, mergeInfo: Readonly<Partial<DeepMergeMergeInfo>>) => DeepMergeBuiltInMetaData` <!-- markdownlint-disable-line MD013 -->
 
-A function used to generate/update metadata passed down the merge tree.
+A function used to generate/update the metadata passed down the merge tree. It receives the previous metadata and
+information about the current merge step and returns the metadata passed to
+the merge functions for that step.
 
 ### `rootMetaData`
 
-Type: `DeepMergeBuiltInMetaData`
+Type: `DeepMergeBuiltInMetaData` (or your custom metadata type)
 
-The given meta data value will be passed to root level merges.
+The given meta data value will be passed to the root level merge.
 
 ### DeepMergeIntoUtils
 
@@ -221,6 +227,7 @@ This is a set of utility functions that are made available to your custom merge 
 
 These are all the merge functions being used to perform the deepmerge.\
 These will be the custom merge functions you gave, or the default merge functions for options you didn't customize.
+If an option was set to `false`, its merge function is `mergeOthers`.
 
 #### `defaultMergeFunctions`
 
@@ -228,7 +235,8 @@ These are all the merge functions that the default, non-customized `deepmergeInt
 
 #### `metaDataUpdater`
 
-This function is used to update the meta data. Call it with the new meta data when/where applicable.
+This function is used to update the meta data. Call it with the previous meta data and the current merge info; it
+returns the updated meta data.
 
 #### `deepmergeInto`
 
@@ -287,13 +295,13 @@ The following utilities are also exported for use in custom merge functions.
 
 ### `getKeys(objects)`
 
-Returns a `Set` of all enumerable keys (including symbol keys) of all the given objects.
+Returns a `Set` of all own enumerable keys (including symbol keys) of all the given objects.
 
 Deprecated: Use `getKeysOfObjects` instead.
 
 ### `getKeysOfObjects(objects)`
 
-Returns a `Set` of all enumerable keys (including symbol keys) of all the given objects.
+Returns a `Set` of all own enumerable keys (including symbol keys) of all the given objects.
 
 ### `getObjectType(value)`
 
@@ -301,18 +309,20 @@ Returns the `ObjectType` of the given value.
 
 ### `objectHasProperty(object, property)`
 
-Returns whether the given object has the given property.
+Returns whether the given object has the given own enumerable property.
 
 ### `ObjectType`
 
 An enum of the object types `deepmerge` distinguishes between: `NOT`, `RECORD`, `ARRAY`, `SET`, `MAP`, and `OTHER`.
+It is exported as a type only, so its members can't be used as values.
 
 ## Exported Types
 
 The following types are exported for convenience.
 
 - `DeepMergeOptions` & `DeepMergeIntoOptions` — The options accepted by `deepmergeCustom` and `deepmergeIntoCustom`.
-- `DeepMergeFastUnsafeOptions` & `DeepMergeIntoFastUnsafeOptions` — The options accepted by the fast-unsafe variants.
+- `DeepMergeFastUnsafeOptions` & `DeepMergeIntoFastUnsafeOptions` — The options accepted by the fast-unsafe custom
+  variants.
 - `DeepMergeUtils` & `DeepMergeIntoUtils` — The utils passed to custom merge functions.
 - `DeepMergeFastUnsafeUtils` & `DeepMergeIntoFastUnsafeUtils` — The utils passed to fast-unsafe merge functions.
 - `DeepMergeMetaData` & `DeepMergeMergeInfo` & `DeepMergeBuiltInMetaData` — Types related to the merge metadata.
@@ -324,5 +334,6 @@ The following types are exported for convenience.
 - `ObjectType` — See [Utility Functions](#utility-functions).
 
 The higher-kinded types used to customize return types (such as `DeepMergeHKT`, `DeepMergeLeaf`, `DeepMergeLeafURI`,
-`DeepMergeFunctionsURIs`, and `DeepMergeNoFilteringURI`) are used in the
+`DeepMergeFunctionsURIs`, `DeepMergeFunctionURItoKind`, `DeepMergeFunctionsDefaultURIs`, `GetDeepMergeFunctionsURIs`,
+the per-kind `DeepMerge*DefaultHKT` types, and `DeepMergeNoFilteringURI`) are used in the
 [custom merge docs](./deepmergeCustom.md#customizing-the-return-type).

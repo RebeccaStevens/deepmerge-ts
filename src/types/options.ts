@@ -12,7 +12,7 @@ export type DeepMergeOptions<
 > = Partial<DeepMergeOptionsFull<M, MI & DeepMergeMergeInfo>>;
 
 /**
- * The options the user can pass to customize deepmergeFastUnsafe.
+ * The options the user can pass to customize deepmergeFastUnsafeCustom.
  */
 export type DeepMergeFastUnsafeOptions = Partial<
   Omit<DeepMergeOptionsFull<undefined>, "metaDataUpdater" | "maxDepth" | "mergeCircularReferences">
@@ -27,7 +27,7 @@ export type DeepMergeIntoOptions<
 > = Partial<DeepMergeIntoOptionsFull<M, MI & DeepMergeMergeInfo>>;
 
 /**
- * The options the user can pass to customize deepmergeIntoFastUnsafe.
+ * The options the user can pass to customize deepmergeIntoFastUnsafeCustom.
  */
 export type DeepMergeIntoFastUnsafeOptions = Partial<
   Omit<DeepMergeIntoOptionsFull<undefined>, "metaDataUpdater" | "maxDepth" | "mergeCircularReferences">
@@ -47,9 +47,9 @@ export type DeepMergeIntoFastUnsafeOptions = Partial<
  * import { deepmergeCustom } from "deepmerge-ts";
  *
  * // Track the path of keys being merged.
- * const merge = deepmergeCustom({
+ * const merge = deepmergeCustom<unknown, {}, { path: string[] }>({
  *   metaDataUpdater: (previousMeta, mergeInfo) => ({
- *     path: [...(previousMeta?.path ?? []), mergeInfo.key],
+ *     path: [...(previousMeta?.path ?? []), String(mergeInfo.key)],
  *   }),
  * });
  * ```

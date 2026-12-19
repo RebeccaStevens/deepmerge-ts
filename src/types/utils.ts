@@ -168,7 +168,7 @@ type UnionSetValuesHelper<Ts extends ReadonlyArray<unknown>, Acc> = Ts extends r
   : Acc;
 
 /**
- * Union of the maps' values' types
+ * Union of the maps' keys' types
  */
 export type UnionMapKeys<Ts extends ReadonlyArray<unknown>> = UnionMapKeysHelper<Ts, never>;
 
@@ -184,7 +184,7 @@ type UnionMapKeysHelper<Ts extends ReadonlyArray<unknown>, Acc> = Ts extends rea
   : Acc;
 
 /**
- * Union of the maps' keys' types
+ * Union of the maps' values' types
  */
 export type UnionMapValues<Ts extends ReadonlyArray<unknown>> = UnionMapValuesHelper<Ts, never>;
 

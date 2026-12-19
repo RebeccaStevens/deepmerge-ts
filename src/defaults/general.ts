@@ -18,8 +18,8 @@ import type {
  * nested array/set/map.
  *
  * @param value - A representative value (the kind to copy structurally).
- * @returns A fresh `Array` / `Set` / `Map` / `Record` (or `value` itself if it
- * is not one of those types).
+ * @returns A fresh `Array` / `Set` / `Map` / `Record` (`{}` for any other
+ * object), or `value` itself for non-objects.
  */
 export function emptyLike(value: unknown): unknown {
   if (Array.isArray(value)) {

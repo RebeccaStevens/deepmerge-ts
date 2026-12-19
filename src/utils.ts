@@ -43,8 +43,7 @@ export function getObjectType(object: unknown): ObjectType {
 }
 
 /**
- * Get the keys of the given object(s) including symbol keys.
- * If an array is given, the keys of all the objects within the array are returned.
+ * Get the keys of the given objects including symbol keys.
  *
  * Note: Only keys to enumerable properties are returned.
  *
@@ -100,11 +99,11 @@ export function getKeysOfObject(object: object): PropertyKey[] {
 }
 
 /**
- * Does the given object have the given property.
+ * Does the given object have the given own enumerable property.
  *
  * @param object - The object to test.
  * @param property - The property to test.
- * @returns Whether the object has the property.
+ * @returns Whether the object has the own enumerable property.
  */
 export function objectHasProperty(object: object, property: PropertyKey): boolean {
   return typeof object === "object" && Object.prototype.propertyIsEnumerable.call(object, property);

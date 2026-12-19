@@ -205,7 +205,7 @@ customizedDeepmerge(x, y, z); // => { foo: [Date, Date, Date] }
 
 declare module "deepmerge-ts" {
   interface DeepMergeFunctionURItoKind<Ts extends ReadonlyArray<unknown>, Fs extends DeepMergeFunctionsURIs, M> {
-    readonly MyDeepMergeDatesURI: EveryIsDate<Ts> extends true ? Ts : DeepMergeLeaf<Ts>;
+    readonly MyDeepMergeDatesURI: EveryIsDate<Ts> extends true ? Ts : DeepMergeLeaf<Ts, Fs, M>;
   }
 }
 
@@ -282,7 +282,19 @@ declare module "deepmerge-ts" {
 
 ## Meta Data
 
-We provide a simple object of meta data that states the key that the values being merged were under.
+The merge functions receive meta data describing the current merge step. At the root they receive `undefined` (or the
+`rootMetaData` you passed); nested steps receive an object that, by default, contains:
+
+- `key` — the key being merged: a record property key or a map key (map keys can be any value).
+- `parents` — the values being merged at this level.
+- `values` — the candidate values found under `key` in each of the `parents` (for `deepmergeInto` the target's value
+  is at index 0 when the target has the key).
+- `result` — the partial merge result computed so far for this step (for `deepmergeInto` this is normally the target
+  value being mutated).
+- `hierarchy` — the chain of merge steps recorded so far, outermost first with the current step last; each entry has
+  the same `key`, `parents`, `values` and `result` shape.
+
+The fast-unsafe variants don't track meta data, so these fields are only provided by the standard variants.
 
 Here's an example that creates a custom deepmerge function that merges numbers differently based on the key they were
 under.
@@ -327,50 +339,54 @@ customizedDeepmerge(v, x, y, z); // => { sum: 22, product: 880, mean: 7.5 }
 
 You can customize the meta data that is passed to the merge functions by providing a `metaDataUpdater` function.
 
-Here's an example that uses custom metadata that accumulates the full key path.
+Note: providing `metaDataUpdater` replaces the default updater, so the built-in meta data (including `hierarchy`) is
+not computed. Recompute anything you still need in your updater - the example below rebuilds `hierarchy` for this
+reason. Without it, cyclic references are not resolved. This is a known
+limitation and will be fixed in the next major release.
 
-<!-- markdownlint-disable MD013 -->
-<!-- eslint-disable ts/no-shadow -->
+The built-in meta data already tracks the full `hierarchy` of keys. Here's an example that derives a dot-separated
+path from it, stores that path in custom metadata, and uses it to customize merging.
 
 ```ts
-import { type DeepMergeFunctionsURIs, type DeepMergeLeaf, deepmergeCustom } from "deepmerge-ts";
+import {
+  type DeepMergeFunctionsURIs,
+  type DeepMergeLeaf,
+  type DeepMergeMergeInfo,
+  deepmergeCustom,
+} from "deepmerge-ts";
+
+type PathMeta = {
+  dotPath: string;
+  hierarchy: ReadonlyArray<DeepMergeMergeInfo>;
+};
 
 const customizedDeepmerge = deepmergeCustom<
   // Allow any value to be passed into the function.
   unknown,
   // Change the return type of `mergeOthers`.
   {
-    DeepMergeOthersURI: "KeyPathBasedMerge";
+    DeepMergeOthersURI: "DotPathBasedMerge";
   },
   // Change the meta data type.
-  {
-    keyPath: ReadonlyArray<PropertyKey>;
-  }
+  PathMeta
 >({
-  // Customize what the actual meta data.
+  // Store the dot path in the meta data, deriving it from the hierarchy.
   metaDataUpdater: (previousMeta, mergeInfo) => {
-    if (previousMeta === undefined) {
-      if (mergeInfo.key === undefined) {
-        return { keyPath: [] };
-      }
-      return { keyPath: [mergeInfo.key] };
-    }
-    if (mergeInfo.key === undefined) {
-      return previousMeta;
-    }
+    const ancestor: DeepMergeMergeInfo = {
+      key: mergeInfo.key,
+      parents: mergeInfo.parents ?? [],
+      values: mergeInfo.values ?? [],
+      result: mergeInfo.result,
+    };
+    const hierarchy = [...(previousMeta?.hierarchy ?? []), ancestor];
     return {
-      ...previousMeta,
-      keyPath: [...previousMeta.keyPath, mergeInfo.key],
+      dotPath: hierarchy.map(({ key }) => String(key)).join("."),
+      hierarchy,
     };
   },
   // Use the meta data when merging others.
   mergeOthers: (values, utils, meta) => {
-    if (
-      meta !== undefined &&
-      meta.keyPath.length >= 2 &&
-      meta.keyPath.at(-2) === "bar" &&
-      meta.keyPath.at(-1) === "baz"
-    ) {
+    if (meta?.dotPath === "bar.baz") {
       return "special merge";
     }
 
@@ -378,29 +394,25 @@ const customizedDeepmerge = deepmergeCustom<
   },
 });
 
-const x = {
-  foo: { bar: { baz: 1, qux: 2 } },
-  bar: { baz: 3, qux: 4 },
-};
-const y = {
-  foo: { bar: { baz: 5, bar: { baz: 6, qux: 7 } } },
-  bar: { baz: 8, qux: 9 },
-};
+const x = { foo: { bar: { baz: 1, qux: 2 } }, bar: { baz: 3, qux: 4 } };
+const y = { foo: { bar: { baz: 5, bar: { baz: 6, qux: 7 } } }, bar: { baz: 8, qux: 9 } };
 
-customizedDeepmerge(x, y); // => { foo: { bar: { baz: "special merge", bar: { baz: 6, qux: 7 }, qux: 2 } }, bar: { baz: "special merge", qux: 9 }, }
+customizedDeepmerge(x, y);
+// => {
+//   foo: { bar: { baz: 5, qux: 2, bar: { baz: 6, qux: 7 } } },
+//   bar: { baz: "special merge", qux: 9 },
+// }
 
 declare module "deepmerge-ts" {
   interface DeepMergeFunctionURItoKind<
-    Ts extends Readonly<ReadonlyArray<unknown>>,
+    Ts extends ReadonlyArray<unknown>,
     Fs extends DeepMergeFunctionsURIs,
-    M, // This is the meta data type
+    M, // This is the meta data type.
   > {
-    readonly KeyPathBasedMerge: Ts[number] extends number ? Ts[number] | string : DeepMergeLeaf<Ts>;
+    readonly DotPathBasedMerge: DeepMergeLeaf<Ts, Fs, M> | string;
   }
 }
 ```
-
-<!-- markdownlint-restore -->
 
 ## API
 
@@ -433,8 +445,8 @@ Note: `values` includes all the values, including the target's value (if there i
 
 #### No Skip Action (`utils.actions.skip`)
 
-This action doesn't make sense with in the context of merging into a target.
-Use `delete target.value[key]` instead if you don't want the property to exists on the target.
+This action doesn't make sense in the context of merging into a target.
+Use `delete target.value[key]` instead if you don't want the property to exist on the target.
 
 #### No Implicit Default Merging
 
@@ -443,12 +455,12 @@ returning an action).
 
 ## Customizing the Return Type
 
-The return type of a custom `deepmergeInto` should be void, so you don't need to customize it's return type like you
+The return type of a custom `deepmergeInto` should be void, so you don't need to customize its return type like you
 would with a regular custom `deepmerge` function.
 
 However, you may want to use an assertion function if the target's type is not the same as the inputs.
 This is by no means required though.
-But if you want to do this then you'll simply need to explicity declare a type annotation for your customized
+But if you want to do this then you'll simply need to explicitly declare a type annotation for your customized
 `deepmergeInto` function that makes such an assertion.
 
 Here's an example:
@@ -466,12 +478,13 @@ type CustomizedDeepmergeInto = <Target extends object, Ts extends ReadonlyArray<
       DeepMergeSetsURI: DeepMergeFunctionsDefaultURIs["DeepMergeSetsURI"]; // Use default behavior.
       DeepMergeMapsURI: DeepMergeFunctionsDefaultURIs["DeepMergeMapsURI"]; // Use default behavior.
       DeepMergeOthersURI: "CustomDeepMergeOthersURI"; // Use custom behavior (see deepmergeCustom's docs above for details).
+      DeepMergeFilterValuesURI: DeepMergeFunctionsDefaultURIs["DeepMergeFilterValuesURI"]; // Use default behavior.
     },
     DeepMergeBuiltInMetaData // Use default meta data.
   >;
 
 export const customizedDeepmergeInto: CustomizedDeepmergeInto = deepmergeIntoCustom({
-  mergeOthers: (source, values, utils, meta) => {
+  mergeOthers: (target, values, utils, meta) => {
     /* ... */
   },
 });

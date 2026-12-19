@@ -66,12 +66,12 @@ export function deepmergeCustom<BaseTs = unknown, PMF extends Partial<DeepMergeF
  * ```ts
  * import { deepmergeCustom } from "deepmerge-ts";
  *
- * // Merge arrays by concatenation instead of last-wins.
+ * // Merge arrays by concatenating them and removing duplicates.
  * const merge = deepmergeCustom({
- *   mergeArrays: (values) => values.flat(),
+ *   mergeArrays: (values) => [...new Set(values.flat())],
  * });
  *
- * const result = merge({ tags: ["a"] }, { tags: ["b"] });
+ * const result = merge({ tags: ["a"] }, { tags: ["b", "a"] });
  * // => { tags: ["a", "b"] }
  * ```
  */
