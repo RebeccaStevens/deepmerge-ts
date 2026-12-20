@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file. Dates are d
 
 ## [8.0.3](https://github.com/RebeccaStevens/deepmerge-ts/compare/v8.0.2...v8.0.3) (2026-12-19)
 
+
+### Bug Fixes
+
+* avoid stack exhaustion when merging large arrays into a target (CWE-400, GHSA-5gm6-v9gj-3pwc) ([3ef3478](https://github.com/RebeccaStevens/deepmerge-ts/commit/3ef3478019b4349b742286da6c96f9237dd0736b))
+
 ## [8.0.2](https://github.com/RebeccaStevens/deepmerge-ts/compare/v8.0.1...v8.0.2) (2026-08-21)
 
 
