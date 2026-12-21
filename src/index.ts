@@ -1,4 +1,5 @@
 export { deepmerge, deepmergeCustom } from "./deepmerge.ts";
+export { DeepMergeMaxDepthError } from "./errors.ts";
 export { deepmergeFastUnsafe, deepmergeFastUnsafeCustom } from "./deepmerge-fast.ts";
 export { deepmergeInto, deepmergeIntoCustom } from "./deepmerge-into.ts";
 export { deepmergeIntoFastUnsafe, deepmergeIntoFastUnsafeCustom } from "./deepmerge-into-fast.ts";
@@ -36,5 +37,6 @@ export type {
   DeepMergeSetsDefaultHKT,
   DeepMergeValueReference,
   GetDeepMergeFunctionsURIs,
+  HierarchyValue,
 } from "./types/index.ts";
 export type { FilterOut } from "./types/utils.ts";

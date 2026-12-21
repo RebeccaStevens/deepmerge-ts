@@ -34,7 +34,7 @@ const defaultDeepmergeFastUnsafe = /* #__PURE__ */ deepmergeFastUnsafeCustom();
  * @warning Only use this function with **trusted, non-circular data**.
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
- * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic or deeply nested input will cause infinite recursion and crash via stack overflow.
+ * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
  * @param objects - The objects to merge.
  * @returns The merged result.
  */
@@ -66,7 +66,7 @@ export function deepmergeFastUnsafeCustom(): <Ts extends ReadonlyArray<unknown>>
  * @warning Only use this function with **trusted, non-circular data**.
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
- * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic or deeply nested input will cause infinite recursion and crash via stack overflow.
+ * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
  * @param options - The options on how to customize the merge function.
  * @returns A customized deepmergeFastUnsafe function.
  */
@@ -209,7 +209,7 @@ function mergeRecordsFast<
 >(values: ReadonlyArray<Readonly<Record<PropertyKey, unknown>>>, utils: U) {
   const result = utils.mergeFunctions.mergeRecords(values, utils, undefined);
   if (shouldFallbackToDefault(utils, "mergeRecords", result)) {
-    return utils.defaultMergeFunctions.mergeRecords(values, utils, undefined as M);
+    return utils.defaultMergeFunctions.mergeRecords(values, utils, undefined);
   }
   return result;
 }
@@ -266,7 +266,7 @@ function mergeMapsFast<
 >(values: ReadonlyArray<Readonly<ReadonlyMap<unknown, unknown>>>, utils: U) {
   const result = utils.mergeFunctions.mergeMaps(values, utils, undefined);
   if (shouldFallbackToDefault(utils, "mergeMaps", result)) {
-    return utils.defaultMergeFunctions.mergeMaps(values, utils, undefined as M);
+    return utils.defaultMergeFunctions.mergeMaps(values, utils, undefined);
   }
   return result;
 }

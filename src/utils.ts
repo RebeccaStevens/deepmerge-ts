@@ -201,3 +201,22 @@ export function getCyclicReferenceDepth(
 export function getMetaDataHierarchy(meta: unknown): ReadonlyArray<HierarchyValue> | undefined {
   return (meta as { hierarchy?: ReadonlyArray<HierarchyValue> } | undefined)?.hierarchy;
 }
+
+/**
+ * The default maximum recursion depth.
+ */
+export const DEFAULT_MAX_DEPTH = 1000;
+
+/**
+ * Get the nested merge depth from the meta data hierarchy.
+ *
+ * The hierarchy is the single source of truth for depth. The default updater
+ * always rebuilds it, even over a custom updater's result, so its depth is
+ * authoritative regardless of what a custom updater returns.
+ *
+ * @param hierarchy - The hierarchy read from the meta data, if available.
+ * @returns The hierarchy depth, or 0.
+ */
+export function getMetaDataNestedDepth(hierarchy: ReadonlyArray<HierarchyValue> | undefined): number {
+  return hierarchy?.length ?? 0;
+}

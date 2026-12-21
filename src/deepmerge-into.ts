@@ -2,6 +2,7 @@ import { actionsInto as actions } from "./actions.ts";
 import {
   composeMetaDataUpdater,
   defaultFilterValues,
+  mergeAtMaxDepthInto,
   resolveCustomMergeFunctions,
 } from "./defaults/general.ts";
 import { type MergeFunctions, mergeIntoFunctions as defaultMergeIntoFunctions } from "./defaults/into.ts";
@@ -14,10 +15,17 @@ import type {
   DeepMergeMergeInfo,
   DeepMergeMetaData,
   DeepMergeValueReference,
-  MetaDataUpdater,
 } from "./types/index.ts";
 import type { SimplifyObject } from "./types/utils.ts";
-import { ObjectType, getCyclicReferenceDepth, getMetaDataHierarchy, getObjectType } from "./utils.ts";
+import {
+  DEFAULT_MAX_DEPTH,
+  ObjectType,
+  getCyclicReferenceDepth,
+  getKeysOfObject,
+  getMetaDataHierarchy,
+  getMetaDataNestedDepth,
+  getObjectType,
+} from "./utils.ts";
 
 const defaultDeepmergeInto = /* #__PURE__ */ deepmergeIntoCustom();
 
@@ -129,15 +137,102 @@ export function deepmergeIntoCustom<
     target: Target,
     ...objects: Ts
   ): void {
+    const root: DeepMergeValueReference<unknown> = { value: target };
     mergeUnknownsInto<ReadonlyArray<unknown>, typeof utils, MetaData, MetaMetaData>(
-      { value: target },
+      root,
       [target, ...objects],
       utils,
       rootMetaData,
     );
+
+    // A merge step (e.g. the max-depth cap) can replace the root wrapper's
+    // value instead of mutating the target. Write that result back so the
+    // caller's target reflects it, like the nested references already do.
+    applyRootResult(target, root.value);
   }
 
   return customizedDeepmergeInto;
+}
+
+/**
+ * Write a replaced root merge result back into the caller's target object.
+ *
+ * The target keeps its identity, but its contents become the result's
+ * contents: arrays, maps and sets are refilled in place and record keys that
+ * the result does not have are removed.
+ *
+ * @param target - The caller's target object.
+ * @param result - The root merge result.
+ */
+function applyRootResult(target: object, result: unknown): void {
+  if (result === target || typeof result !== "object" || result === null) {
+    return;
+  }
+
+  // The target keeps its identity, so its container kind cannot change.
+  // A different kind leaves it untouched, matching the non-capped behavior
+  // for mismatched types at the root.
+  const type = getObjectType(target);
+  if (type !== getObjectType(result)) {
+    return;
+  }
+
+  switch (type) {
+    case ObjectType.ARRAY: {
+      const mut_target = target as unknown[];
+      // Avoid spreading: the result can be arbitrarily large.
+      mut_target.length = 0;
+      for (const value of result as ReadonlyArray<unknown>) {
+        mut_target.push(value);
+      }
+      return;
+    }
+
+    case ObjectType.MAP: {
+      const mut_target = target as Map<unknown, unknown>;
+      mut_target.clear();
+      for (const [key, value] of result as ReadonlyMap<unknown, unknown>) {
+        mut_target.set(key, value);
+      }
+      return;
+    }
+
+    case ObjectType.SET: {
+      const mut_target = target as Set<unknown>;
+      mut_target.clear();
+      for (const value of result as ReadonlySet<unknown>) {
+        mut_target.add(value);
+      }
+      return;
+    }
+
+    case ObjectType.RECORD: {
+      const record = result as Record<PropertyKey, unknown>;
+      const mut_target = target as Record<PropertyKey, unknown>;
+      // Remove every own key first so the target also takes the result's
+      // property order, not just its values.
+      for (const key of getKeysOfObject(target)) {
+        Reflect.deleteProperty(mut_target, key);
+      }
+      for (const key of getKeysOfObject(record)) {
+        if (key === "__proto__") {
+          Object.defineProperty(target, key, {
+            value: record[key],
+            configurable: true,
+            enumerable: true,
+            writable: true,
+          });
+        } else {
+          mut_target[key] = record[key];
+        }
+      }
+      break;
+    }
+
+    default:
+    // OTHER (Date, class instances, ...): there is no meaningful in-place
+    // replacement, so the target is left unchanged.
+  }
 }
 
 /**
@@ -156,9 +251,7 @@ function getUtils<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo = D
   return {
     defaultMergeFunctions: defaultMergeFns,
     mergeFunctions: resolveCustomMergeFunctions(options, defaultMergeFns),
-    metaDataUpdater: composeMetaDataUpdater<M, MI>(
-      options.metaDataUpdater as MetaDataUpdater<M, MI> | undefined,
-    ),
+    metaDataUpdater: composeMetaDataUpdater<M, MI>(options.metaDataUpdater),
     deepmergeInto: customizedDeepmergeInto,
     filterValues:
       options.filterValues === false
@@ -169,9 +262,24 @@ function getUtils<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo = D
     maxDepth:
       typeof options.maxDepth === "number" && !Number.isNaN(options.maxDepth) && options.maxDepth >= 0
         ? options.maxDepth
-        : 1000,
+        : DEFAULT_MAX_DEPTH,
+    ...(typeof options.onMaxDepth === "function" ? { onMaxDepth: options.onMaxDepth } : {}),
     actions,
   };
+}
+
+/**
+ * Whether all values share one merge kind (leaves included).
+ *
+ * @param values - The values.
+ * @returns Whether they are all the same kind.
+ */
+function isSameValueKind(values: ReadonlyArray<unknown>): boolean {
+  const first = getObjectType(values[0]);
+  if (first === ObjectType.NOT || first === ObjectType.OTHER) {
+    return true;
+  }
+  return values.every((value) => getObjectType(value) === first);
 }
 
 /**
@@ -200,11 +308,10 @@ export function mergeUnknownsInto<
     return;
   }
   const hierarchy = getMetaDataHierarchy(meta);
-  const currentDepth =
-    hierarchy?.length ?? (typeof meta === "number" ? meta : ((meta as { depth?: number } | undefined)?.depth ?? 0));
+  const nestedDepth = getMetaDataNestedDepth(hierarchy);
 
-  if (utils.maxDepth !== undefined && currentDepth >= utils.maxDepth) {
-    return void mergeOthersInto<U, M, MI>(mut_target, filteredValues, utils, meta);
+  if (utils.maxDepth !== undefined && nestedDepth >= utils.maxDepth) {
+    return void mergeAtMaxDepthInto<U, M, MI>(mut_target, filteredValues, utils, meta);
   }
 
   if (filteredValues.length === 1) {
@@ -225,6 +332,11 @@ export function mergeUnknownsInto<
     if (filteredValues.length === 2) {
       // Fast path: avoid dynamic array allocations and loop overhead for 2 elements.
       if (getObjectType(filteredValues[1]) !== type) {
+        // The slot type can differ from the values (a missing target key gets an
+        // empty placeholder): only a genuine mismatch between the values is exempt.
+        if (isMaxDepthReached(utils.maxDepth, hierarchy) && isSameValueKind(filteredValues)) {
+          return void mergeAtMaxDepthInto<U, M, MI>(mut_target, filteredValues, utils, meta);
+        }
         return void mergeOthersInto<U, M, MI>(mut_target, filteredValues, utils, meta);
       }
       const d0 = getCyclicReferenceDepth(filteredValues[0], hierarchy, 0);
@@ -245,6 +357,9 @@ export function mergeUnknownsInto<
 
       for (let mut_index = 1; mut_index < filteredValues.length; mut_index++) {
         if (getObjectType(filteredValues[mut_index]) !== type) {
+          if (isMaxDepthReached(utils.maxDepth, hierarchy) && isSameValueKind(filteredValues)) {
+            return void mergeAtMaxDepthInto<U, M, MI>(mut_target, filteredValues, utils, meta);
+          }
           return void mergeOthersInto<U, M, MI>(mut_target, filteredValues, utils, meta);
         }
 

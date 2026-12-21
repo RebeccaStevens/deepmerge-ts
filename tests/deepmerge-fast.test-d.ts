@@ -158,6 +158,9 @@ expectType<{ foo: number | undefined; baz: { quux: string[] }; garply: number }>
 // @ts-expect-error - maxDepth is not available in fast mode.
 deepmergeFastUnsafeCustom({ maxDepth: 10 });
 
+// @ts-expect-error - onMaxDepth is not available in fast mode.
+deepmergeFastUnsafeCustom({ onMaxDepth: () => undefined });
+
 // @ts-expect-error - metaDataUpdater is not available in fast mode.
 deepmergeFastUnsafeCustom({ metaDataUpdater: () => undefined });
 

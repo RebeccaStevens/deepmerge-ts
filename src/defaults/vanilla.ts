@@ -15,11 +15,12 @@ import {
   getKeysOfObject,
   getKeysOfObjects,
   getMetaDataHierarchy,
+  getMetaDataNestedDepth,
   getObjectType,
   objectHasProperty,
 } from "../utils.ts";
 
-import { mergeArrays, mergeOthers, mergeSets } from "./general.ts";
+import { mergeArrays, mergeAtMaxDepth, mergeOthers, mergeSets } from "./general.ts";
 
 /**
  * The default merge functions.
@@ -47,7 +48,7 @@ export type MergeFunctions<
   >(
     values: Ts,
     utils: U,
-    meta: M,
+    meta: M | undefined,
   ) => DeepMergeMapsDefaultHKT<Ts>;
   mergeCircularReferences: <
     Ts extends ReadonlyArray<unknown>,
@@ -57,7 +58,7 @@ export type MergeFunctions<
     values: Ts,
     cyclicDepths: ReadonlyArray<number>,
     utils: U,
-    meta: M,
+    meta: M | undefined,
   ) => DeepMergeCircularReferencesDefaultHKT<Ts, Fs, M>;
   mergeOthers: typeof mergeOthers;
 };
@@ -192,7 +193,7 @@ function mergeMaps<
   Fs extends DeepMergeFunctionsURIs,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: Ts, utils: U, meta: M): DeepMergeMapsDefaultHKT<Ts> {
+>(values: Ts, utils: U, meta: M | undefined): DeepMergeMapsDefaultHKT<Ts> {
   const result = new Map<unknown, unknown>();
 
   const valuesByKey = new Map<unknown, unknown[]>();
@@ -240,7 +241,7 @@ function resolveCyclicReferences<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(value: unknown, utils: U, meta: M): unknown {
+>(value: unknown, utils: U, meta: M | undefined): unknown {
   if (typeof value !== "object" || value === null) {
     return value;
   }
@@ -248,6 +249,9 @@ function resolveCyclicReferences<
   const depth = getCyclicReferenceDepth(value, hierarchy, 0);
   if (hierarchy !== undefined && depth > 0) {
     return hierarchy[hierarchy.length - depth]?.result;
+  }
+  if (utils.maxDepth !== undefined && getMetaDataNestedDepth(hierarchy) >= utils.maxDepth) {
+    return mergeAtMaxDepth<U, M, MI>([value], utils, meta);
   }
   const type = getObjectType(value);
   if (type === ObjectType.RECORD) {
@@ -301,7 +305,7 @@ function mergeCircularReferences<
   values: Ts,
   cyclicDepths: ReadonlyArray<number>,
   utils: U,
-  meta: M,
+  meta: M | undefined,
 ): DeepMergeCircularReferencesDefaultHKT<Ts, Fs, M> {
   const depth = cyclicDepths[0]!;
   const hierarchy = getMetaDataHierarchy(meta);

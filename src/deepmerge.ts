@@ -2,6 +2,7 @@ import { actions } from "./actions.ts";
 import {
   composeMetaDataUpdater,
   defaultFilterValues,
+  mergeAtMaxDepth,
   resolveCustomMergeFunctions,
   shouldFallbackToDefault,
 } from "./defaults/general.ts";
@@ -16,9 +17,15 @@ import type {
   DeepMergeOptions,
   DeepMergeUtils,
   GetDeepMergeFunctionsURIs,
-  MetaDataUpdater,
 } from "./types/index.ts";
-import { ObjectType, getCyclicReferenceDepth, getMetaDataHierarchy, getObjectType } from "./utils.ts";
+import {
+  DEFAULT_MAX_DEPTH,
+  ObjectType,
+  getCyclicReferenceDepth,
+  getMetaDataHierarchy,
+  getMetaDataNestedDepth,
+  getObjectType,
+} from "./utils.ts";
 
 const defaultDeepmerge = /* #__PURE__ */ deepmergeCustom();
 
@@ -132,9 +139,7 @@ function getUtils<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo = D
   return {
     defaultMergeFunctions: defaultMergeFns,
     mergeFunctions: resolveCustomMergeFunctions(options, defaultMergeFns) as DeepMergeUtils<M, MI>["mergeFunctions"],
-    metaDataUpdater: composeMetaDataUpdater<M, MI>(
-      options.metaDataUpdater as MetaDataUpdater<M, MI> | undefined,
-    ),
+    metaDataUpdater: composeMetaDataUpdater<M, MI>(options.metaDataUpdater),
     deepmerge: customizedDeepmerge,
     useImplicitDefaultMerging: options.enableImplicitDefaultMerging ?? false,
     filterValues:
@@ -146,7 +151,8 @@ function getUtils<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo = D
     maxDepth:
       typeof options.maxDepth === "number" && !Number.isNaN(options.maxDepth) && options.maxDepth >= 0
         ? options.maxDepth
-        : 1000,
+        : DEFAULT_MAX_DEPTH,
+    ...(typeof options.onMaxDepth === "function" ? { onMaxDepth: options.onMaxDepth } : {}),
     actions,
   };
 }
@@ -173,11 +179,10 @@ export function mergeUnknowns<
   }
 
   const hierarchy = getMetaDataHierarchy(meta);
-  const currentDepth =
-    hierarchy?.length ?? (typeof meta === "number" ? meta : ((meta as { depth?: number } | undefined)?.depth ?? 0));
+  const nestedDepth = getMetaDataNestedDepth(hierarchy);
 
-  if (utils.maxDepth !== undefined && currentDepth >= utils.maxDepth) {
-    return mergeOthers<U, M, MI>(filteredValues, utils, meta) as DeepMergeHKT<Ts, Fs, M>;
+  if (utils.maxDepth !== undefined && nestedDepth >= utils.maxDepth) {
+    return mergeAtMaxDepth<U, M, MI>(filteredValues, utils, meta) as DeepMergeHKT<Ts, Fs, M>;
   }
 
   if (filteredValues.length === 1) {
