@@ -85,6 +85,9 @@ expectAssignable<{ [symA]: number; [symB]: number }>(symTarget);
 // @ts-expect-error - maxDepth is not available in fast mode.
 deepmergeIntoFastUnsafeCustom({ maxDepth: 10 });
 
+// @ts-expect-error - onMaxDepth is not available in fast mode.
+deepmergeIntoFastUnsafeCustom({ onMaxDepth: () => undefined });
+
 // @ts-expect-error - metaDataUpdater is not available in fast mode.
 deepmergeIntoFastUnsafeCustom({ metaDataUpdater: () => undefined });
 

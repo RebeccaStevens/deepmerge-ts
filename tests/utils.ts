@@ -5,3 +5,75 @@ export function areAllNumbers(values: ReadonlyArray<unknown>): values is Readonl
 export function hasProp<T, K extends PropertyKey>(value: T, prop: K): value is T & Record<K, unknown> {
   return typeof value === "object" && value !== null && prop in (value as object);
 }
+
+/**
+ * Make an acyclic chain of `depth` `{ next }` records.
+ *
+ * @param depth - The length of the chain.
+ * @returns The chain.
+ */
+export function makeDeepChain(depth: number): any {
+  let mut_chain: any = { leaf: "end" };
+  for (let mut_index = 0; mut_index < depth; mut_index++) {
+    mut_chain = { next: mut_chain };
+  }
+  return mut_chain;
+}
+
+/**
+ * Make an acyclic chain of `depth` `{ next }` maps.
+ *
+ * @param depth - The length of the chain.
+ * @returns The chain.
+ */
+export function makeDeepMapChain(depth: number): Map<unknown, unknown> {
+  let mut_chain: any = new Map([["leaf", "end"]]);
+  for (let mut_index = 0; mut_index < depth; mut_index++) {
+    mut_chain = new Map([["next", mut_chain]]);
+  }
+  return mut_chain;
+}
+
+/**
+ * Make a pair where one value has a self-reference at `self` and the other has an acyclic chain there.
+ *
+ * @param depth - The length of the acyclic chain.
+ * @returns The two values.
+ */
+export function makeCyclicDeepPair(depth: number): { cyclic: any; deep: any } {
+  const cyclic: any = {};
+  cyclic.self = cyclic;
+  return { cyclic, deep: { self: makeDeepChain(depth) } };
+}
+
+/**
+ * Count the `{ next }` links in a chain.
+ *
+ * @param value - The chain.
+ * @returns The chain depth.
+ */
+export function getChainDepth(value: unknown): number {
+  let mut_chainDepth = 0;
+  let mut_current: any = value;
+  while (hasProp(mut_current, "next")) {
+    mut_chainDepth++;
+    mut_current = mut_current.next;
+  }
+  return mut_chainDepth;
+}
+
+/**
+ * Count the `"next"` entries in a map chain.
+ *
+ * @param value - The chain.
+ * @returns The chain depth.
+ */
+export function getMapChainDepth(value: unknown): number {
+  let mut_chainDepth = 0;
+  let mut_current: any = value;
+  while (mut_current instanceof Map && mut_current.has("next")) {
+    mut_chainDepth++;
+    mut_current = mut_current.get("next");
+  }
+  return mut_chainDepth;
+}

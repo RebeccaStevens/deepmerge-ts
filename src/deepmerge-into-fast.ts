@@ -29,7 +29,7 @@ const defaultDeepmergeIntoFastUnsafe = /* #__PURE__ */ deepmergeIntoFastUnsafeCu
  * @warning Only use this function with **trusted, non-circular data**.
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
- * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic or deeply nested input will cause infinite recursion and crash via stack overflow.
+ * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
  * @param target - This object will be mutated with the merge result.
  * @param objects - The objects to merge into the target.
  */
@@ -47,7 +47,7 @@ export function deepmergeIntoFastUnsafe<T extends object>(target: T, ...objects:
  * @warning Only use this function with **trusted, non-circular data**.
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
- * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic or deeply nested input will cause infinite recursion and crash via stack overflow.
+ * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
  * @param target - This object will be mutated with the merge result.
  * @param objects - The objects to merge into the target.
  */
@@ -86,7 +86,7 @@ export function deepmergeIntoFastUnsafeCustom(): <Target extends object, Ts exte
  * @warning Only use this function with **trusted, non-circular data**.
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
- * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic or deeply nested input will cause infinite recursion and crash via stack overflow.
+ * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
  * @param options - The options on how to customize the merge function.
  * @returns A customized deepmergeIntoFastUnsafe function.
  */

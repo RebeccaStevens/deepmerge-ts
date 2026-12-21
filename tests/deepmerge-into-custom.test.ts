@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   type DeepMergeIntoOptions,
+  DeepMergeMaxDepthError,
   type DeepMergeValueReference,
   deepmergeInto,
   deepmergeIntoCustom,
 } from "../src/index.ts";
 import { getKeysOfObjects } from "../src/utils.ts";
 
-import { areAllNumbers, hasProp } from "./utils.ts";
+import { areAllNumbers, hasProp, makeDeepChain, makeDeepMapChain } from "./utils.ts";
 
 describe("deepmergeIntoCustom", () => {
   it("works just like non-customized version when no options passed", () => {
@@ -260,15 +261,13 @@ describe("deepmergeIntoCustom", () => {
       bar: { baz: "special merge", qux: 9 },
     };
 
-    const customizedDeepmerge = deepmergeIntoCustom<unknown, ReadonlyArray<unknown>>({
-      metaDataUpdater: (previousMeta, mergeInfo) => {
-        if (mergeInfo.key === undefined) {
-          return previousMeta ?? [];
-        }
-        return [...(previousMeta ?? []), mergeInfo.key];
-      },
+    const customizedDeepmerge = deepmergeIntoCustom<unknown, { readonly path: ReadonlyArray<unknown> }>({
+      metaDataUpdater: (previousMeta, mergeInfo) => ({
+        path: [...(previousMeta?.path ?? []), ...(mergeInfo.key === undefined ? [] : [mergeInfo.key])],
+      }),
       mergeOthers: (mut_target, values, utils, meta): void => {
-        if (meta !== undefined && meta.length >= 2 && meta.at(-2) === "bar" && meta.at(-1) === "baz") {
+        const path = meta?.path ?? [];
+        if (path.length >= 2 && path.at(-2) === "bar" && path.at(-1) === "baz") {
           mut_target.value = "special merge";
           return;
         }
@@ -339,12 +338,18 @@ describe("deepmergeIntoCustom", () => {
     };
 
     const customizedDeepmergeEntry = <K extends PropertyKey>(...idsPaths: ReadonlyArray<ReadonlyArray<K>>) => {
-      const mergeSettings: DeepMergeIntoOptions<ReadonlyArray<unknown>, Readonly<{ id: unknown }>> = {
-        metaDataUpdater: (previousMeta, mergeInfo) => [...(previousMeta ?? []), mergeInfo.key ?? mergeInfo.id],
-        mergeArrays: (mut_target, values, utils, meta = []) => {
+      const mergeSettings: DeepMergeIntoOptions<
+        { readonly path: ReadonlyArray<unknown> },
+        Readonly<{ id: unknown }>
+      > = {
+        metaDataUpdater: (previousMeta, mergeInfo) => ({
+          path: [...(previousMeta?.path ?? []), mergeInfo.key ?? mergeInfo.id],
+        }),
+        mergeArrays: (mut_target, values, utils, meta) => {
+          const path = meta?.path ?? [];
           const matchedIdPath = idsPaths.find((candidatePath) => {
             const parentPath = candidatePath.slice(0, -1);
-            return parentPath.length === meta.length && parentPath.every((part, i) => part === meta[i]);
+            return parentPath.length === path.length && parentPath.every((part, i) => part === path[i]);
           });
           if (matchedIdPath === undefined) {
             utils.defaultMergeFunctions.mergeArrays(mut_target, values);
@@ -379,12 +384,30 @@ describe("deepmergeIntoCustom", () => {
         },
       };
 
-      return deepmergeIntoCustom(mergeSettings, []);
+      return deepmergeIntoCustom(mergeSettings, { path: [] });
     };
 
     customizedDeepmergeEntry(["foo", "id"], ["baz", "qux", "id"])(x, y);
 
     expect(x).toStrictEqual(expected);
+  });
+
+  it("keeps built-in hierarchy with a custom updater that discards meta data", () => {
+    let mut_seenHierarchy: unknown;
+
+    const customizedDeepmerge = deepmergeIntoCustom<unknown, Record<string, unknown>>({
+      metaDataUpdater: () => ({}),
+      mergeOthers: (mut_target, values, utils, meta): void => {
+        mut_seenHierarchy = (meta as { readonly hierarchy?: unknown } | undefined)?.hierarchy;
+        utils.defaultMergeFunctions.mergeOthers(mut_target, values);
+      },
+    });
+
+    const target = { a: 1 };
+    customizedDeepmerge(target, { a: 2 });
+
+    expect(target).toStrictEqual({ a: 2 });
+    expect(mut_seenHierarchy).toHaveLength(1);
   });
 
   it("custom merge with parents", () => {
@@ -526,9 +549,21 @@ describe("deepmergeIntoCustom", () => {
     expect(target.self).toBe("[CUSTOM_CIRCULAR]");
   });
 
-  it("stops merging beyond maxDepth", () => {
+  it("throws beyond maxDepth by default", () => {
     const customizedDeepmerge = deepmergeIntoCustom({
       maxDepth: 1,
+    });
+
+    const target = { a: 1, nested: { x: 1, y: 2 } };
+    const source = { b: 2, nested: { y: 3, z: 4 } };
+
+    expect(() => customizedDeepmerge(target, source)).toThrow(DeepMergeMaxDepthError);
+  });
+
+  it("stops merging beyond maxDepth with onMaxDepth", () => {
+    const customizedDeepmerge = deepmergeIntoCustom({
+      maxDepth: 1,
+      onMaxDepth: (_mut_target, _values, utils) => utils.actions.defaultMerge,
     });
 
     const target = { a: 1, nested: { x: 1, y: 2 } };
@@ -547,14 +582,14 @@ describe("deepmergeIntoCustom", () => {
       maxDepth: 50,
     });
 
-    let deepA: any = { val: 1 };
-    let deepB: any = { val: 2 };
-    for (let i = 0; i < 5000; i++) {
-      deepA = { next: deepA };
-      deepB = { next: deepB };
+    let mut_deepA: any = { val: 1 };
+    let mut_deepB: any = { val: 2 };
+    for (let mut_i = 0; mut_i < 5000; mut_i++) {
+      mut_deepA = { next: mut_deepA };
+      mut_deepB = { next: mut_deepB };
     }
 
-    expect(() => customizedDeepmerge(deepA, deepB)).not.toThrow();
+    expect(() => customizedDeepmerge(mut_deepA, mut_deepB)).toThrow(DeepMergeMaxDepthError);
   });
 
   describe("invalid options graceful fallbacks", () => {
@@ -579,5 +614,224 @@ describe("deepmergeIntoCustom", () => {
     deepmergeInto(map1, map2);
 
     expect(map1).toStrictEqual(expected);
+  });
+
+  const capMap = (mut_target: any, values: ReadonlyArray<unknown>, utils: any) => {
+    if (values[0] instanceof Map && values[0].has("next")) {
+      mut_target.value = "capped";
+      return;
+    }
+    return utils.actions.defaultMerge;
+  };
+  // At maxDepth 0 the cap is hit immediately; keep the old last-wins result for the write-back tests.
+  const cappedMerge = deepmergeIntoCustom({
+    maxDepth: 0,
+    onMaxDepth: (_mut_target, _values, utils) => utils.actions.defaultMerge,
+  });
+
+  it("keeps the custom mergeRecords argument count unchanged", () => {
+    let mut_argumentCount = 0;
+    deepmergeIntoCustom({
+      mergeRecords(mut_target, values, utils, meta) {
+        mut_argumentCount = arguments.length;
+        utils.defaultMergeFunctions.mergeRecords(mut_target, values, utils, meta);
+      },
+    })({ a: 1 }, { b: 2 });
+
+    expect(mut_argumentCount).toBe(4);
+  });
+
+  it("applies the maxDepth 0 boundary result to the target", () => {
+    const recordTarget = { a: 0, extra: true };
+    cappedMerge(recordTarget, { a: 1 });
+    expect(recordTarget).toStrictEqual({ a: 1 });
+
+    const arrayTarget = [0, 0, 0];
+    cappedMerge(arrayTarget, [1, 2]);
+    expect(arrayTarget).toStrictEqual([1, 2]);
+
+    const mapTarget = new Map([["a", 0]]);
+    cappedMerge(mapTarget, new Map([["b", 1]]));
+    expect(mapTarget).toStrictEqual(new Map([["b", 1]]));
+
+    const setTarget = new Set(["a"]);
+    cappedMerge(setTarget, new Set(["b"]));
+    expect(setTarget).toStrictEqual(new Set(["b"]));
+
+    // A replacement of a different container kind cannot be applied to the target's identity.
+    const arrayMismatch = [1, 2, 3];
+    cappedMerge(arrayMismatch, { b: 2 });
+    expect(arrayMismatch).toStrictEqual([1, 2, 3]);
+
+    const recordMismatch = { a: 1 };
+    cappedMerge(recordMismatch, [1, 2]);
+    expect(recordMismatch).toStrictEqual({ a: 1 });
+
+    // Non-container objects have no meaningful in-place replacement.
+    const dateTarget = new Date(0);
+    cappedMerge(dateTarget, new Date(1000));
+    expect(dateTarget).toStrictEqual(new Date(0));
+
+    // The target also takes the replacement's property order.
+    const orderedTarget = { a: 0, b: 0 };
+    cappedMerge(orderedTarget, { b: 1, a: 1 });
+    expect(Object.keys(orderedTarget)).toStrictEqual(["b", "a"]);
+
+    // A target that cannot take the replacement completely is left unchanged.
+    const sealedTarget = Object.seal({ a: 1 });
+    cappedMerge(sealedTarget, { b: 2 });
+    expect(sealedTarget).toStrictEqual({ a: 1 });
+
+    const frozenArray = Object.freeze([1, 2]);
+    cappedMerge(frozenArray, [3]);
+    expect(frozenArray).toStrictEqual([1, 2]);
+
+    const lockedTarget: Record<string, number> = {};
+    Object.defineProperty(lockedTarget, "locked", { value: 1, configurable: false, enumerable: true, writable: true });
+    cappedMerge(lockedTarget, { b: 2 });
+    expect(lockedTarget).toStrictEqual({ locked: 1 });
+
+    // A non-configurable key cannot be replaced or reordered either, even when it is writable.
+    const lockedPresent: Record<string, number> = {};
+    Object.defineProperty(lockedPresent, "a", { value: 1, configurable: false, enumerable: true, writable: true });
+    cappedMerge(lockedPresent, { a: 2 });
+    expect(lockedPresent).toStrictEqual({ a: 1 });
+
+    const lockedLength = [1, 2];
+    Object.defineProperty(lockedLength, "length", { writable: false });
+    cappedMerge(lockedLength, [3]);
+    expect(lockedLength).toStrictEqual([1, 2]);
+
+    const lockedIndex = [1, 2];
+    Object.defineProperty(lockedIndex, "0", { configurable: false });
+    cappedMerge(lockedIndex, [3]);
+    expect(lockedIndex).toStrictEqual([1, 2]);
+
+    // Non-enumerable and symbol keys count for completeness too.
+    const hiddenLocked: Record<string, number> = { a: 1 };
+    Object.defineProperty(hiddenLocked, "hidden", { value: 2, enumerable: false, configurable: false });
+    cappedMerge(hiddenLocked, { b: 3 });
+    expect(hiddenLocked).toStrictEqual({ a: 1 });
+    expect(hiddenLocked["hidden"]).toBe(2);
+
+    const hiddenTarget: Record<string, number> = { a: 1 };
+    Object.defineProperty(hiddenTarget, "hidden", { value: 2, enumerable: false, configurable: true });
+    cappedMerge(hiddenTarget, { b: 3 });
+    expect(hiddenTarget).toStrictEqual({ b: 3 });
+    expect(Object.hasOwn(hiddenTarget, "hidden")).toBe(false);
+
+    const symbolLocked = [1];
+    Object.defineProperty(symbolLocked, Symbol("locked"), { value: 2, configurable: false });
+    cappedMerge(symbolLocked, [3]);
+    expect(symbolLocked).toStrictEqual([1]);
+
+    // Non-enumerable and extra properties of the replacement are mirrored too.
+    const hiddenSource: Record<string, number> = {};
+    Object.defineProperty(hiddenSource, "hidden", { value: 1, enumerable: false });
+    const hiddenResultTarget: Record<string, number> = { a: 0 };
+    cappedMerge(hiddenResultTarget, hiddenSource);
+    expect(Object.getOwnPropertyDescriptor(hiddenResultTarget, "hidden")).toMatchObject({
+      value: 1,
+      enumerable: false,
+    });
+
+    const extraSource: unknown[] & { extra?: string } = [1, 2];
+    extraSource.extra = "x";
+    const extraTarget: unknown[] = [0];
+    cappedMerge(extraTarget, extraSource);
+    expect([...extraTarget]).toStrictEqual([1, 2]);
+    expect((extraTarget as { extra?: string }).extra).toBe("x");
+  });
+
+  it("keeps __proto__ as an own key in the root write-back", () => {
+    const target = {};
+    cappedMerge(target, JSON.parse('{"__proto__":{"a0":true}}'));
+
+    expect(Object.getPrototypeOf(target)).toBe(Object.prototype);
+    expect(Object.hasOwn(target, "__proto__")).toBe(true);
+    expect((target as any).a0).toBeUndefined();
+  });
+
+  it("applies a non-cap root replacement to the target", () => {
+    // Mixed value types at the root make mergeOthers replace the root reference.
+    const target = { a: 1 };
+    deepmergeIntoCustom()(target, 5, { b: 2 });
+
+    expect(target).toStrictEqual({ b: 2 });
+  });
+
+  it("falls back when onMaxDepth assigns the defaultMerge sentinel", () => {
+    const target = makeDeepChain(10_000);
+    deepmergeIntoCustom({
+      maxDepth: 2,
+      onMaxDepth: (mut_target, _values, utils) => {
+        mut_target.value = utils.actions.defaultMerge;
+      },
+    })(target, makeDeepChain(10_000));
+
+    expect(typeof target.next.next).toBe("object");
+  });
+
+  it("bounds deep merges when numeric root metadata is non-finite", () => {
+    for (const root of [NaN, -Infinity, -1e16]) {
+      const target = makeDeepChain(10_000);
+      expect(() =>
+        deepmergeIntoCustom<any, any, any>({ maxDepth: 2 }, root as any)(target, makeDeepChain(10_000)),
+      ).toThrow(DeepMergeMaxDepthError);
+    }
+  });
+
+  it("caps deep maps with default metadata", () => {
+    const target = makeDeepMapChain(10_000);
+    deepmergeIntoCustom({ maxDepth: 2, onMaxDepth: capMap })(target, makeDeepMapChain(10_000));
+
+    expect((target.get("next") as any).get("next")).toBe("capped");
+  });
+
+  it("uses onMaxDepth instead of mergeOthersInto at the cap", () => {
+    const target = makeDeepChain(10_000);
+    deepmergeIntoCustom({
+      maxDepth: 2,
+      mergeOthers: (mut_target) => {
+        mut_target.value = "ordinary";
+      },
+      onMaxDepth: (mut_target) => {
+        mut_target.value = "capped";
+      },
+    })(target, makeDeepChain(10_000));
+
+    expect(target.next.next).toBe("capped");
+  });
+
+  it("propagates errors thrown by onMaxDepth", () => {
+    const target = makeDeepChain(10_000);
+    expect(() =>
+      deepmergeIntoCustom({
+        maxDepth: 2,
+        onMaxDepth: () => {
+          throw new Error("depth cap reached");
+        },
+      })(target, makeDeepChain(10_000)),
+    ).toThrow("depth cap reached");
+  });
+
+  it("falls back to default behavior when onMaxDepth returns defaultMerge", () => {
+    const target = makeDeepChain(10_000);
+    deepmergeIntoCustom({
+      maxDepth: 2,
+      onMaxDepth: (_mut_target, _values, utils) => utils.actions.defaultMerge,
+    })(target, makeDeepChain(10_000));
+
+    expect(typeof target.next.next).toBe("object");
+  });
+
+  it("ignores a non-function onMaxDepth option", () => {
+    const target = makeDeepChain(10_000);
+    expect(() =>
+      deepmergeIntoCustom({
+        maxDepth: 2,
+        onMaxDepth: "invalid",
+      } as any)(target, makeDeepChain(10_000)),
+    ).toThrow(DeepMergeMaxDepthError);
   });
 });

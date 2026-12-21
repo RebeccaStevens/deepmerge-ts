@@ -1,8 +1,10 @@
 import { actions } from "../actions.ts";
+import { DeepMergeMaxDepthError } from "../errors.ts";
 import type {
   DeepMergeArraysDefaultHKT,
   DeepMergeBuiltInMetaData,
   DeepMergeFunctionsURIs,
+  DeepMergeIntoUtils,
   DeepMergeMergeInfo,
   DeepMergeMetaData,
   DeepMergeSetsDefaultHKT,
@@ -11,6 +13,7 @@ import type {
   HierarchyValue,
   MetaDataUpdater,
 } from "../types/index.ts";
+import { DEFAULT_MAX_DEPTH } from "../utils.ts";
 
 /**
  * Returns an empty container of the same outward type as `value`. Used when
@@ -49,7 +52,7 @@ export function emptyLike(value: unknown): unknown {
  */
 export function defaultMetaDataUpdater(
   previousMeta: DeepMergeBuiltInMetaData | undefined,
-  mergeInfo: DeepMergeMergeInfo,
+  mergeInfo: Readonly<Partial<DeepMergeMergeInfo>>,
 ): DeepMergeBuiltInMetaData {
   const prevHierarchy = previousMeta?.hierarchy;
 
@@ -99,11 +102,10 @@ export function composeMetaDataUpdater<M extends DeepMergeMetaData, MI extends D
     return defaultUpdater as MetaDataUpdater<M, MI>;
   }
 
-  return (previousMeta, mergeInfo) =>
-    ({
-      ...(customUpdater(previousMeta, mergeInfo) ?? {}),
-      ...defaultUpdater(previousMeta as DeepMergeBuiltInMetaData | undefined, mergeInfo),
-    }) as M;
+  return (previousMeta, mergeInfo) => ({
+    ...customUpdater(previousMeta, mergeInfo),
+    ...defaultUpdater(previousMeta, mergeInfo),
+  });
 }
 
 /**
@@ -155,6 +157,73 @@ export function shouldFallbackToDefault<M extends DeepMergeMetaData, MI extends 
       result === undefined &&
       utils.mergeFunctions[fallback] !== utils.defaultMergeFunctions[fallback])
   );
+}
+
+/**
+ * Merge values when the maximum depth has been reached.
+ *
+ * @param values - The values that were not merged deeply.
+ * @param utils - The merge utils.
+ * @param meta - The meta data.
+ * @returns The replacement value.
+ * @throws {DeepMergeMaxDepthError} When no `onMaxDepth` handler is configured.
+ */
+export function mergeAtMaxDepth<
+  U extends DeepMergeUtils<M, MI>,
+  M extends DeepMergeMetaData,
+  MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
+>(values: ReadonlyArray<unknown>, utils: U, meta: M | undefined): unknown {
+  if (utils.onMaxDepth === undefined) {
+    throw new DeepMergeMaxDepthError(utils.maxDepth ?? DEFAULT_MAX_DEPTH);
+  }
+
+  const result = utils.onMaxDepth(values, utils, meta);
+  const shouldFallback = result === actions.defaultMerge || (utils.useImplicitDefaultMerging && result === undefined);
+  // `skip` must not drop data at the cap; callers rely on this normalization.
+  return shouldFallback || result === actions.skip ? utils.defaultMergeFunctions.mergeOthers(values) : result;
+}
+
+/**
+ * Merge values into a target when the maximum depth has been reached.
+ *
+ * @param mut_target - The target to write the replacement value to.
+ * @param values - The values that were not merged deeply.
+ * @param utils - The merge utils.
+ * @param meta - The meta data.
+ * @throws {DeepMergeMaxDepthError} When no `onMaxDepth` handler is configured.
+ */
+export function mergeAtMaxDepthInto<
+  U extends DeepMergeIntoUtils<M, MI>,
+  M extends DeepMergeMetaData,
+  MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
+>(mut_target: DeepMergeValueReference<unknown>, values: ReadonlyArray<unknown>, utils: U, meta: M | undefined): void {
+  if (utils.onMaxDepth === undefined) {
+    throw new DeepMergeMaxDepthError(utils.maxDepth ?? DEFAULT_MAX_DEPTH);
+  }
+
+  const action = utils.onMaxDepth(mut_target, values, utils, meta);
+  if (action === actions.defaultMerge || mut_target.value === actions.defaultMerge) {
+    utils.defaultMergeFunctions.mergeOthers(mut_target, values);
+  }
+}
+
+/**
+ * Resolve the depth-related options.
+ *
+ * @param options - The options the user specified.
+ * @param options.maxDepth - The configured maximum merge depth, if any.
+ * @param options.onMaxDepth - The configured cap handler, if any.
+ * @returns The resolved maximum depth and cap handler.
+ */
+export function resolveMaxDepthOptions<H>(options: {
+  readonly maxDepth?: number | undefined;
+  readonly onMaxDepth?: H | undefined;
+}): { maxDepth: number; onMaxDepth: H | undefined } {
+  return {
+    // NaN and negative values fall back to the default; Infinity is kept to disable the cap.
+    maxDepth: typeof options.maxDepth === "number" && options.maxDepth >= 0 ? options.maxDepth : DEFAULT_MAX_DEPTH,
+    onMaxDepth: typeof options.onMaxDepth === "function" ? options.onMaxDepth : undefined,
+  };
 }
 
 /**

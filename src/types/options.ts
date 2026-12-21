@@ -15,7 +15,7 @@ export type DeepMergeOptions<
  * The options the user can pass to customize deepmergeFastUnsafeCustom.
  */
 export type DeepMergeFastUnsafeOptions = Partial<
-  Omit<DeepMergeOptionsFull<undefined>, "metaDataUpdater" | "maxDepth" | "mergeCircularReferences">
+  Omit<DeepMergeOptionsFull<undefined>, "metaDataUpdater" | "maxDepth" | "mergeCircularReferences" | "onMaxDepth">
 >;
 
 /**
@@ -30,7 +30,7 @@ export type DeepMergeIntoOptions<
  * The options the user can pass to customize deepmergeIntoFastUnsafeCustom.
  */
 export type DeepMergeIntoFastUnsafeOptions = Partial<
-  Omit<DeepMergeIntoOptionsFull<undefined>, "metaDataUpdater" | "maxDepth" | "mergeCircularReferences">
+  Omit<DeepMergeIntoOptionsFull<undefined>, "metaDataUpdater" | "maxDepth" | "mergeCircularReferences" | "onMaxDepth">
 >;
 
 /**
@@ -80,12 +80,18 @@ type DeepMergeOptionsFull<
   filterValues: DeepMergeUtilityFunctions<M>["filterValues"] | false;
 
   /**
-   * The maximum depth to merge to. When reached, further nested objects will not be deeply merged.
+   * The maximum depth to merge to. When reached, a `DeepMergeMaxDepthError` is thrown unless `onMaxDepth` is provided.
    * Useful for preventing stack exhaustion when merging untrusted input.
    *
    * @default 1000
    */
   maxDepth: number;
+
+  /**
+   * Called when `maxDepth` is reached, instead of throwing. Return a replacement value or throw; return
+   * `utils.actions.defaultMerge` to fall back to last-wins merging.
+   */
+  onMaxDepth: DeepMergeFunctions<M, MI>["mergeOthers"];
 }>;
 
 /**
@@ -105,12 +111,18 @@ type DeepMergeIntoOptionsFull<
   filterValues: DeepMergeUtilityFunctions<M>["filterValues"] | false;
 
   /**
-   * The maximum depth to merge to. When reached, further nested objects will not be deeply merged.
+   * The maximum depth to merge to. When reached, a `DeepMergeMaxDepthError` is thrown unless `onMaxDepth` is provided.
    * Useful for preventing stack exhaustion when merging untrusted input.
    *
    * @default 1000
    */
   maxDepth: number;
+
+  /**
+   * Called when `maxDepth` is reached, instead of throwing. Assign a replacement value to `mut_target.value` or throw;
+   * return `utils.actions.defaultMerge` to fall back to last-wins merging.
+   */
+  onMaxDepth: DeepMergeIntoFunctions<M, MI>["mergeOthers"];
 }>;
 
 /**
@@ -239,6 +251,7 @@ export type DeepMergeUtils<
   useImplicitDefaultMerging: boolean;
   filterValues: DeepMergeUtilityFunctions<M>["filterValues"] | undefined;
   maxDepth: number | undefined;
+  onMaxDepth?: DeepMergeFunctions<M, MI>["mergeOthers"];
   actions: Readonly<{
     defaultMerge: symbol;
     skip: symbol;
@@ -258,6 +271,7 @@ export type DeepMergeIntoUtils<
   deepmergeInto: <Target extends object, Ts extends ReadonlyArray<unknown>>(target: Target, ...values: Ts) => void;
   filterValues: DeepMergeUtilityFunctions<M>["filterValues"] | undefined;
   maxDepth: number | undefined;
+  onMaxDepth?: DeepMergeIntoFunctions<M, MI>["mergeOthers"];
   actions: Readonly<{
     defaultMerge: symbol;
   }>;

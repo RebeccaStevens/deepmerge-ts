@@ -1,6 +1,11 @@
 import { expectType } from "tsd";
 
-import { type DeepMergeBuiltInMetaData, type DeepMergeNoFilteringURI, deepmergeCustom } from "../src/index.ts";
+import {
+  type DeepMergeBuiltInMetaData,
+  type DeepMergeNoFilteringURI,
+  type DeepMergeOptions,
+  deepmergeCustom,
+} from "../src/index.ts";
 
 const a = {
   foo: "abc",
@@ -17,6 +22,19 @@ const b = {
   },
   grault: 42,
 };
+
+const legacyMergeRecords: NonNullable<DeepMergeOptions["mergeRecords"]> = (values, utils, meta) => {
+  expectType<DeepMergeBuiltInMetaData | undefined>(meta);
+  return utils.actions.defaultMerge;
+};
+deepmergeCustom({ mergeRecords: legacyMergeRecords })({ a: 1 }, { b: 2 });
+
+const onMaxDepth: NonNullable<DeepMergeOptions["onMaxDepth"]> = (values, utils, meta) => {
+  expectType<DeepMergeBuiltInMetaData | undefined>(meta);
+  expectType<symbol>(utils.actions.defaultMerge);
+  return values.at(-1);
+};
+deepmergeCustom({ maxDepth: 2, onMaxDepth })({ a: 1 }, { b: 2 });
 
 // Custom merge functions receive typed utils and built-in meta.
 const merge = deepmergeCustom({
@@ -87,6 +105,22 @@ const pathMerge = deepmergeCustom<unknown, {}, { path: string[] }>({
     path: [...(previousMeta?.path ?? []), String(mergeInfo.key)],
   }),
 });
+
+// The previous meta data also carries the built-in fields, while the return type stays the custom type.
+const hierarchyAwareMerge = deepmergeCustom<unknown, {}, { path: string[] }>({
+  metaDataUpdater: (previousMeta, mergeInfo) => {
+    const hierarchy = previousMeta?.hierarchy;
+    return {
+      path: [...(previousMeta?.path ?? []), ...(hierarchy === undefined ? [] : [String(mergeInfo.key)])],
+    };
+  },
+});
+
+const testHierarchyAware = hierarchyAwareMerge({ a: 1 }, { a: 2 });
+expectType<{ a: number }>(testHierarchyAware);
+
+// @ts-expect-error - meta data must be a plain object; arrays are rejected.
+deepmergeCustom<unknown, {}, ReadonlyArray<unknown>>({ metaDataUpdater: () => [] });
 
 const testPath = pathMerge({ a: 1 }, { a: 2 });
 expectType<{ a: number }>(testPath);

@@ -365,26 +365,24 @@ customizedDeepmerge(v, x, y, z); // => { sum: 22, product: 880, mean: 7.5 }
 ### Customizing the Meta Data
 
 You can customize the meta data that is passed to the merge functions by providing a `metaDataUpdater` function.
+It receives the previous meta data and a description of the current merge step, and returns an object with your own fields.
 
-Note: providing `metaDataUpdater` replaces the default updater, so the built-in meta data (including `hierarchy`) is
-not computed. Recompute anything you still need in your updater - the example below rebuilds `hierarchy` for this
-reason. Without it, cyclic references are not resolved. This is a known
-limitation and will be fixed in the next major release.
+The built-in fields are added automatically: the default updater runs alongside yours, so cycle detection and
+`maxDepth` keep working even when your updater discards the previous meta data. A full merge step records `key`,
+`parents`, `values` and `result`, plus the `hierarchy` tracked so far; a partial update (from
+`utils.metaDataUpdater`) records only the fields it was given and keeps the hierarchy. Your fields are preserved; a
+built-in field with the same name is overwritten.
 
-The built-in meta data already tracks the full `hierarchy` of keys. Here's an example that derives a dot-separated
-path from it, stores that path in custom metadata, and uses it to customize merging.
+The built-in meta data already tracks the full `hierarchy` of keys, and it keeps being tracked even when you provide
+your own updater. Here's an example that derives a dot-separated path from it, stores that path in custom metadata,
+and uses it to customize merging.
 
 ```ts
-import {
-  type DeepMergeFunctionsURIs,
-  type DeepMergeLeaf,
-  type DeepMergeMergeInfo,
-  deepmergeCustom,
-} from "deepmerge-ts";
+import { type DeepMergeFunctionsURIs, type DeepMergeLeaf, deepmergeCustom } from "deepmerge-ts";
 
+// Your own fields; the built-in meta data is also available to the updater.
 type PathMeta = {
   dotPath: string;
-  hierarchy: ReadonlyArray<DeepMergeMergeInfo>;
 };
 
 const customizedDeepmerge = deepmergeCustom<
@@ -397,20 +395,10 @@ const customizedDeepmerge = deepmergeCustom<
   // Change the meta data type.
   PathMeta
 >({
-  // Store the dot path in the meta data, deriving it from the hierarchy.
-  metaDataUpdater: (previousMeta, mergeInfo) => {
-    const ancestor: DeepMergeMergeInfo = {
-      key: mergeInfo.key,
-      parents: mergeInfo.parents ?? [],
-      values: mergeInfo.values ?? [],
-      result: mergeInfo.result,
-    };
-    const hierarchy = [...(previousMeta?.hierarchy ?? []), ancestor];
-    return {
-      dotPath: hierarchy.map(({ key }) => String(key)).join("."),
-      hierarchy,
-    };
-  },
+  // Store the dot path in the meta data, deriving it from the hierarchy deepmerge provides.
+  metaDataUpdater: (previousMeta, mergeInfo) => ({
+    dotPath: [...(previousMeta?.hierarchy ?? []).map(({ key }) => String(key)), String(mergeInfo.key)].join("."),
+  }),
   // Use the meta data when merging others.
   mergeOthers: (values, utils, meta) => {
     if (meta?.dotPath === "bar.baz") {

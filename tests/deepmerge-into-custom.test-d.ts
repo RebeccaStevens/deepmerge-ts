@@ -1,6 +1,6 @@
 import { expectType } from "tsd";
 
-import { type DeepMergeBuiltInMetaData, deepmergeIntoCustom } from "../src/index.ts";
+import { type DeepMergeBuiltInMetaData, type DeepMergeIntoOptions, deepmergeIntoCustom } from "../src/index.ts";
 
 const a = {
   foo: "abc",
@@ -17,6 +17,19 @@ const b = {
   },
   grault: 42,
 };
+
+const legacyMergeRecordsInto: NonNullable<DeepMergeIntoOptions["mergeRecords"]> = (mut_target, values, utils, meta) => {
+  expectType<DeepMergeBuiltInMetaData | undefined>(meta);
+  utils.defaultMergeFunctions.mergeRecords(mut_target, values as any, utils, meta);
+};
+deepmergeIntoCustom({ mergeRecords: legacyMergeRecordsInto })({ a: 1 }, { b: 2 });
+
+const onMaxDepthInto: NonNullable<DeepMergeIntoOptions["onMaxDepth"]> = (mut_target, values, utils, meta) => {
+  expectType<DeepMergeBuiltInMetaData | undefined>(meta);
+  expectType<symbol>(utils.actions.defaultMerge);
+  mut_target.value = values.at(-1);
+};
+deepmergeIntoCustom({ maxDepth: 2, onMaxDepth: onMaxDepthInto })({ a: 1 }, { b: 2 });
 
 // Custom into merge functions receive typed utils and built-in meta.
 const mergeInto = deepmergeIntoCustom({

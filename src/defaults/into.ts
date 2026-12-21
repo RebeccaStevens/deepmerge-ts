@@ -11,11 +11,12 @@ import {
   getKeysOfObject,
   getKeysOfObjects,
   getMetaDataHierarchy,
+  getMetaDataNestedDepth,
   getObjectType,
   objectHasProperty,
 } from "../utils.ts";
 
-import { emptyLike, mergeArraysInto, mergeOthersInto, mergeSetsInto } from "./general.ts";
+import { emptyLike, mergeArraysInto, mergeAtMaxDepthInto, mergeOthersInto, mergeSetsInto } from "./general.ts";
 
 /**
  * The default merge functions.
@@ -231,6 +232,11 @@ function resolveCyclicReferencesInto<
   const depth = getCyclicReferenceDepth(value, hierarchy, 0);
   if (hierarchy !== undefined && depth > 0) {
     return hierarchy[hierarchy.length - depth]?.result ?? hierarchy[hierarchy.length - depth]?.parents[0];
+  }
+  if (utils.maxDepth !== undefined && getMetaDataNestedDepth(hierarchy) >= utils.maxDepth) {
+    const capTarget: DeepMergeValueReference<unknown> = { value };
+    mergeAtMaxDepthInto<U, M, MI>(capTarget, [value], utils, meta);
+    return capTarget.value;
   }
   const type = getObjectType(value);
   if (type === ObjectType.RECORD) {
