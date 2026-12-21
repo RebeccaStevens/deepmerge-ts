@@ -41,7 +41,9 @@ export type DeepMergeIntoFastUnsafeOptions = Partial<
  * `result` may be absent on partial updates). The first call receives
  * `rootMetaData` or `undefined`; meta data from nested steps includes the
  * built-in fields. Return the next meta value to pass down the merge tree; the
- * built-in fields are added to it automatically.
+ * built-in fields are added to it automatically. Do not mutate the meta data
+ * you receive: it is shared with later steps, and replacing its hierarchy
+ * array or changing its length is reported as an error.
  *
  * @param previousMeta - The previous meta data.
  * @param mergeInfo - The meta data about the current merge operation.
@@ -81,7 +83,8 @@ type DeepMergeOptionsFull<
 
   /**
    * The maximum depth to merge to. When reached, a `DeepMergeMaxDepthError` is thrown unless `onMaxDepth` is provided.
-   * Useful for preventing stack exhaustion when merging untrusted input.
+   * Useful for preventing stack exhaustion when merging untrusted input. See the depth-tracking section of the API
+   * docs for the steps that are exempt.
    *
    * @default 1000
    */
@@ -89,7 +92,8 @@ type DeepMergeOptionsFull<
 
   /**
    * Called when `maxDepth` is reached, instead of throwing. Return a replacement value or throw; return
-   * `utils.actions.defaultMerge` to fall back to last-wins merging.
+   * `utils.actions.defaultMerge` (or `utils.actions.skip`) to fall back to last-wins merging. With
+   * `enableImplicitDefaultMerging`, returning `undefined` also falls back.
    */
   onMaxDepth: DeepMergeFunctions<M, MI>["mergeOthers"];
 }>;
@@ -112,15 +116,16 @@ type DeepMergeIntoOptionsFull<
 
   /**
    * The maximum depth to merge to. When reached, a `DeepMergeMaxDepthError` is thrown unless `onMaxDepth` is provided.
-   * Useful for preventing stack exhaustion when merging untrusted input.
+   * Useful for preventing stack exhaustion when merging untrusted input. See the depth-tracking section of the API
+   * docs for the steps that are exempt.
    *
    * @default 1000
    */
   maxDepth: number;
 
   /**
-   * Called when `maxDepth` is reached, instead of throwing. Assign a replacement value to `mut_target.value` or throw;
-   * return `utils.actions.defaultMerge` to fall back to last-wins merging.
+   * Called when `maxDepth` is reached, instead of throwing. Assign a replacement value to `target.value` or throw;
+   * return `utils.actions.defaultMerge` to fall back to last-wins merging. A returned replacement value is ignored.
    */
   onMaxDepth: DeepMergeIntoFunctions<M, MI>["mergeOthers"];
 }>;
@@ -250,8 +255,8 @@ export type DeepMergeUtils<
   deepmerge: <Ts extends ReadonlyArray<unknown>>(...values: Ts) => unknown;
   useImplicitDefaultMerging: boolean;
   filterValues: DeepMergeUtilityFunctions<M>["filterValues"] | undefined;
-  maxDepth: number | undefined;
-  onMaxDepth?: DeepMergeFunctions<M, MI>["mergeOthers"];
+  maxDepth: number;
+  onMaxDepth: DeepMergeFunctions<M, MI>["mergeOthers"] | undefined;
   actions: Readonly<{
     defaultMerge: symbol;
     skip: symbol;
@@ -270,8 +275,8 @@ export type DeepMergeIntoUtils<
   metaDataUpdater: MetaDataUpdater<M, MI>;
   deepmergeInto: <Target extends object, Ts extends ReadonlyArray<unknown>>(target: Target, ...values: Ts) => void;
   filterValues: DeepMergeUtilityFunctions<M>["filterValues"] | undefined;
-  maxDepth: number | undefined;
-  onMaxDepth?: DeepMergeIntoFunctions<M, MI>["mergeOthers"];
+  maxDepth: number;
+  onMaxDepth: DeepMergeIntoFunctions<M, MI>["mergeOthers"] | undefined;
   actions: Readonly<{
     defaultMerge: symbol;
   }>;

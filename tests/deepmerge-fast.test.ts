@@ -113,16 +113,16 @@ describe("deepmergeFastUnsafe", () => {
 
 describe("deepmergeFastUnsafeCustom", () => {
   it("defaults meta to undefined", () => {
-    let capturedMeta: unknown = "initial";
+    let mut_capturedMeta: unknown = "initial";
     const customMerge = deepmergeFastUnsafeCustom({
       mergeOthers: (values, utils, meta) => {
-        capturedMeta = meta;
+        mut_capturedMeta = meta;
         return values.at(-1);
       },
     });
 
     customMerge({ a: 1 }, { a: 2 });
-    expect(capturedMeta).toBeUndefined();
+    expect(mut_capturedMeta).toBeUndefined();
   });
 
   it("custom mergeRecords and mergeArrays", () => {

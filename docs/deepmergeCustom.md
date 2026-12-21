@@ -289,23 +289,25 @@ import { deepmergeIntoCustom } from "deepmerge-ts";
 
 const mergeIntoStrict = deepmergeIntoCustom({
   filterValues(values) {
-    for (const value of values) {
-      if (typeof value === "object" && value !== null && !Object.isExtensible(value)) {
-        throw new Error("cannot merge into a non-extensible object");
-      }
+    // At the root, values[0] is the target that will be mutated.
+    const target = values[0];
+    if (typeof target === "object" && target !== null && !Object.isExtensible(target)) {
+      throw new Error("cannot merge into a non-extensible object");
     }
     // Keep the default filtering of undefined values.
     return values.filter((value) => value !== undefined);
   },
 });
 
-mergeIntoStrict({ a: 1 }, { b: 2 }); // => { a: 1, b: 2 }
+const target = { a: 1 };
+mergeIntoStrict(target, { b: 2 }); // target is now { a: 1, b: 2 }
 mergeIntoStrict(Object.freeze({ a: 1 }), { b: 2 }); // throws
 ```
 
-`filterValues` sees every value that enters a merge step, including the target at the root, so the check fires before
-anything is mutated. Two caveats: it is not called while circular references are being resolved, and it cannot tell
-inputs apart from the object that will be mutated - keep the check limited to the invariant you actually need.
+`filterValues` sees every value that enters a merge step, including the target at the root, so at the root the check
+fires before anything is mutated; a nested value is only checked when its own step starts, after earlier keys may
+already have been written. Two caveats: it is not called while circular references are being resolved, and it cannot
+tell inputs apart from the object that will be mutated - keep the check limited to the invariant you actually need.
 
 ## Meta Data
 
@@ -369,13 +371,13 @@ It receives the previous meta data and a description of the current merge step, 
 
 The built-in fields are added automatically: the default updater runs alongside yours, so cycle detection and
 `maxDepth` keep working even when your updater discards the previous meta data. A full merge step records `key`,
-`parents`, `values` and `result`, plus the `hierarchy` tracked so far; a partial update (from
-`utils.metaDataUpdater`) records only the fields it was given and keeps the hierarchy. Your fields are preserved; a
-built-in field with the same name is overwritten.
+`parents`, `values` and `result`, plus the `hierarchy` tracked so far; a partial update (when the merge info you pass
+to `utils.metaDataUpdater` has no `parents`) records `key`, `values` (defaulting to `[]`) and `result` from that info
+and keeps the hierarchy instead of adding a level (`parents` is only overwritten on a full merge step). Your fields
+are preserved; a built-in field with the same name is overwritten.
 
-The built-in meta data already tracks the full `hierarchy` of keys, and it keeps being tracked even when you provide
-your own updater. Here's an example that derives a dot-separated path from it, stores that path in custom metadata,
-and uses it to customize merging.
+The built-in meta data tracks the full `hierarchy` of keys. Here's an example that derives a dot-separated path from
+it, stores that path in custom meta data, and uses it to customize merging.
 
 ```ts
 import { type DeepMergeFunctionsURIs, type DeepMergeLeaf, deepmergeCustom } from "deepmerge-ts";

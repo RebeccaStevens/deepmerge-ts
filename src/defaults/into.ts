@@ -11,8 +11,8 @@ import {
   getKeysOfObject,
   getKeysOfObjects,
   getMetaDataHierarchy,
-  getMetaDataNestedDepth,
   getObjectType,
+  isMaxDepthReached,
   objectHasProperty,
 } from "../utils.ts";
 
@@ -233,13 +233,14 @@ function resolveCyclicReferencesInto<
   if (hierarchy !== undefined && depth > 0) {
     return hierarchy[hierarchy.length - depth]?.result ?? hierarchy[hierarchy.length - depth]?.parents[0];
   }
-  if (utils.maxDepth !== undefined && getMetaDataNestedDepth(hierarchy) >= utils.maxDepth) {
-    const capTarget: DeepMergeValueReference<unknown> = { value };
-    mergeAtMaxDepthInto<U, M, MI>(capTarget, [value], utils, meta);
-    return capTarget.value;
-  }
   const type = getObjectType(value);
   if (type === ObjectType.RECORD) {
+    // Only records recurse, so only they need the cap.
+    if (isMaxDepthReached(utils.maxDepth, hierarchy)) {
+      const capTarget: DeepMergeValueReference<unknown> = { value };
+      mergeAtMaxDepthInto<U, M, MI>(capTarget, [value], utils, meta);
+      return capTarget.value;
+    }
     const record = value as Record<PropertyKey, unknown>;
     let mut_changed = false;
     const result: Record<PropertyKey, unknown> = {};

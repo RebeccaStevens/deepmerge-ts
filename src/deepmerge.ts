@@ -4,7 +4,9 @@ import {
   defaultFilterValues,
   mergeAtMaxDepth,
   resolveCustomMergeFunctions,
+  resolveMaxDepthOptions,
   shouldFallbackToDefault,
+  validateRootHierarchy,
 } from "./defaults/general.ts";
 import { type MergeFunctions, mergeFunctions as defaultMergeFunctions } from "./defaults/vanilla.ts";
 import type {
@@ -19,12 +21,11 @@ import type {
   GetDeepMergeFunctionsURIs,
 } from "./types/index.ts";
 import {
-  DEFAULT_MAX_DEPTH,
   ObjectType,
   getCyclicReferenceDepth,
   getMetaDataHierarchy,
-  getMetaDataNestedDepth,
   getObjectType,
+  isMaxDepthReached,
 } from "./utils.ts";
 
 const defaultDeepmerge = /* #__PURE__ */ deepmergeCustom();
@@ -102,6 +103,7 @@ export function deepmergeCustom<
   options: DeepMergeOptions<MetaData, MetaMetaData> = {},
   rootMetaData?: MetaData,
 ): <Ts extends ReadonlyArray<BaseTs>>(...objects: Ts) => DeepMergeHKT<Ts, GetDeepMergeFunctionsURIs<PMF>, MetaData> {
+  validateRootHierarchy(rootMetaData);
   const utils: DeepMergeUtils<MetaData, MetaMetaData> = getUtils(options, customizedDeepmerge);
 
   /**
@@ -116,7 +118,7 @@ export function deepmergeCustom<
     return mergeUnknowns<Ts, typeof utils, GetDeepMergeFunctionsURIs<PMF>, MetaData, MetaMetaData>(
       objects,
       utils,
-      rootMetaData ?? (undefined as MetaData),
+      rootMetaData,
     );
   }
 
@@ -148,11 +150,7 @@ function getUtils<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo = D
         : typeof options.filterValues === "function"
           ? options.filterValues
           : defaultFilterValues,
-    maxDepth:
-      typeof options.maxDepth === "number" && !Number.isNaN(options.maxDepth) && options.maxDepth >= 0
-        ? options.maxDepth
-        : DEFAULT_MAX_DEPTH,
-    ...(typeof options.onMaxDepth === "function" ? { onMaxDepth: options.onMaxDepth } : {}),
+    ...resolveMaxDepthOptions(options),
     actions,
   };
 }
@@ -171,7 +169,7 @@ export function mergeUnknowns<
   Fs extends DeepMergeFunctionsURIs,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: Ts, utils: U, meta: M): DeepMergeHKT<Ts, Fs, M> {
+>(values: Ts, utils: U, meta: M | undefined): DeepMergeHKT<Ts, Fs, M> {
   const filteredValues = utils.filterValues?.(values, meta) ?? values;
 
   if (filteredValues.length === 0) {
@@ -179,11 +177,6 @@ export function mergeUnknowns<
   }
 
   const hierarchy = getMetaDataHierarchy(meta);
-  const nestedDepth = getMetaDataNestedDepth(hierarchy);
-
-  if (utils.maxDepth !== undefined && nestedDepth >= utils.maxDepth) {
-    return mergeAtMaxDepth<U, M, MI>(filteredValues, utils, meta) as DeepMergeHKT<Ts, Fs, M>;
-  }
 
   if (filteredValues.length === 1) {
     if (hierarchy !== undefined) {
@@ -229,6 +222,12 @@ export function mergeUnknowns<
         return mergeCircularReferences<U, M, MI>(filteredValues, cyclicDepths, utils, meta) as DeepMergeHKT<Ts, Fs, M>;
       }
     }
+  }
+
+  // After the cheap, terminating cyclic checks: a resolved cycle cannot recurse,
+  // so the cap only needs to bound actual descent (one extra hierarchy scan per capped step).
+  if (isMaxDepthReached(utils.maxDepth, hierarchy)) {
+    return mergeAtMaxDepth<U, M, MI>(filteredValues, utils, meta) as DeepMergeHKT<Ts, Fs, M>;
   }
 
   switch (type) {
@@ -282,7 +281,7 @@ function mergeRecords<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: ReadonlyArray<Readonly<Record<PropertyKey, unknown>>>, utils: U, meta: M) {
+>(values: ReadonlyArray<Readonly<Record<PropertyKey, unknown>>>, utils: U, meta: M | undefined) {
   const result = utils.mergeFunctions.mergeRecords(values, utils, meta);
   if (shouldFallbackToDefault(utils, "mergeRecords", result)) {
     return utils.defaultMergeFunctions.mergeRecords(values, utils, meta);
@@ -302,7 +301,7 @@ function mergeArrays<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: ReadonlyArray<Readonly<ReadonlyArray<unknown>>>, utils: U, meta: M) {
+>(values: ReadonlyArray<Readonly<ReadonlyArray<unknown>>>, utils: U, meta: M | undefined) {
   const result = utils.mergeFunctions.mergeArrays(values, utils, meta);
   if (shouldFallbackToDefault(utils, "mergeArrays", result)) {
     return utils.defaultMergeFunctions.mergeArrays(values);
@@ -322,7 +321,7 @@ function mergeSets<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: ReadonlyArray<Readonly<ReadonlySet<unknown>>>, utils: U, meta: M) {
+>(values: ReadonlyArray<Readonly<ReadonlySet<unknown>>>, utils: U, meta: M | undefined) {
   const result = utils.mergeFunctions.mergeSets(values, utils, meta);
   if (shouldFallbackToDefault(utils, "mergeSets", result)) {
     return utils.defaultMergeFunctions.mergeSets(values);
@@ -342,7 +341,7 @@ function mergeMaps<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: ReadonlyArray<Readonly<ReadonlyMap<unknown, unknown>>>, utils: U, meta: M) {
+>(values: ReadonlyArray<Readonly<ReadonlyMap<unknown, unknown>>>, utils: U, meta: M | undefined) {
   const result = utils.mergeFunctions.mergeMaps(values, utils, meta);
   if (shouldFallbackToDefault(utils, "mergeMaps", result)) {
     return utils.defaultMergeFunctions.mergeMaps(values, utils, meta);
@@ -363,7 +362,7 @@ function mergeCircularReferences<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: ReadonlyArray<unknown>, cyclicDepths: ReadonlyArray<number>, utils: U, meta: M) {
+>(values: ReadonlyArray<unknown>, cyclicDepths: ReadonlyArray<number>, utils: U, meta: M | undefined) {
   const result = utils.mergeFunctions.mergeCircularReferences(values, cyclicDepths, utils, meta);
   if (shouldFallbackToDefault(utils, "mergeCircularReferences", result)) {
     return utils.defaultMergeFunctions.mergeCircularReferences(values, cyclicDepths, utils, meta);
@@ -383,7 +382,7 @@ function mergeOthers<
   U extends DeepMergeUtils<M, MI>,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: ReadonlyArray<unknown>, utils: U, meta: M) {
+>(values: ReadonlyArray<unknown>, utils: U, meta: M | undefined) {
   const result = utils.mergeFunctions.mergeOthers(values, utils, meta);
   if (shouldFallbackToDefault(utils, "mergeOthers", result)) {
     return utils.defaultMergeFunctions.mergeOthers(values);

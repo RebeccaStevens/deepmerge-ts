@@ -31,10 +31,11 @@ const defaultDeepmergeFastUnsafe = /* #__PURE__ */ deepmergeFastUnsafeCustom();
  * - **No metadata tracking:** Metadata updates and custom metadata tracking are bypassed, avoiding metadata object allocations.
  * - **No prototype pollution interception:** Assumes trusted data and directly assigns properties.
  *
- * @warning Only use this function with **trusted, non-circular data**.
+ * @warning Only use this function with **trusted, non-circular, regular data** (plain objects, arrays, maps and sets).
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
  * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
+ * - **Irregular containers:** Proxies, getters, sealed or frozen objects and locked keys can make the merge throw or silently skip writes.
  * @param objects - The objects to merge.
  * @returns The merged result.
  */
@@ -63,10 +64,11 @@ export function deepmergeFastUnsafeCustom(): <Ts extends ReadonlyArray<unknown>>
  * - **No metadata tracking:** Metadata updates and custom metadata tracking are bypassed, avoiding metadata object allocations.
  * - **No prototype pollution interception:** Assumes trusted data and directly assigns properties.
  *
- * @warning Only use this function with **trusted, non-circular data**.
+ * @warning Only use this function with **trusted, non-circular, regular data** (plain objects, arrays, maps and sets).
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
  * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
+ * - **Irregular containers:** Proxies, getters, sealed or frozen objects and locked keys can make the merge throw or silently skip writes.
  * @param options - The options on how to customize the merge function.
  * @returns A customized deepmergeFastUnsafe function.
  */
@@ -114,7 +116,8 @@ function getUtilsFast(
         : typeof options.filterValues === "function"
           ? options.filterValues
           : defaultFilterValues,
-    maxDepth: undefined,
+    maxDepth: Infinity,
+    onMaxDepth: undefined,
     actions,
   };
 }

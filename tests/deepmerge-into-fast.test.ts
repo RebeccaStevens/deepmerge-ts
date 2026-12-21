@@ -54,6 +54,66 @@ describe("deepmergeIntoFastUnsafe", () => {
     expect(target.get("key2")).toBe("hello");
   });
 
+  it("only merges enumerable properties into target", () => {
+    const mut_x: Record<string, number> = {};
+    const mut_y: Record<string, number> = {};
+
+    Object.defineProperties(mut_x, {
+      a: { value: 1, enumerable: false },
+      b: { value: 2, enumerable: true },
+    });
+    Object.defineProperties(mut_y, {
+      a: { value: 3, enumerable: false },
+      b: { value: 4, enumerable: false },
+    });
+
+    const target: Record<string, number> = {};
+    deepmergeIntoFastUnsafe(target, mut_x, mut_y);
+    expect(target).toStrictEqual({ b: 2 });
+  });
+
+  it("merges objects with null prototype into target", () => {
+    const mut_x = Object.create(null);
+    mut_x.a = 1;
+    mut_x.b = { c: [2] };
+
+    const mut_y = Object.create(null);
+    mut_y.b = { c: [3] };
+    mut_y.d = 4;
+
+    const expected = Object.assign(Object.create(null), { a: 1, b: { c: [2, 3] }, d: 4 });
+
+    deepmergeIntoFastUnsafe(mut_x, mut_y);
+
+    expect(mut_x).toStrictEqual(expected);
+  });
+
+  it("replaces records with arrays in target", () => {
+    const x = { key1: { subkey: `one` } };
+    const y = { key1: [`subkey`] };
+
+    deepmergeIntoFastUnsafe(x, y);
+
+    expect(x).toStrictEqual({ key1: [`subkey`] });
+  });
+
+  it("replaces arrays with records in target", () => {
+    const x = { key1: [`subkey`] };
+    const y = { key1: { subkey: `one` } };
+
+    deepmergeIntoFastUnsafe(x, y);
+
+    expect(x).toStrictEqual({ key1: { subkey: `one` } });
+  });
+
+  it("applies a replaced root reference to the target", () => {
+    const target = { a: 1 };
+
+    deepmergeIntoFastUnsafe(target, 5, { b: 2 });
+
+    expect(target).toStrictEqual({ b: 2 });
+  });
+
   it("merges 3 or more objects into target", () => {
     const target = { a: 1, shared: "a" };
     const b = { b: 2, shared: "b" };

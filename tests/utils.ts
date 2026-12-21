@@ -27,7 +27,7 @@ export function makeDeepChain(depth: number): any {
  * @returns The chain.
  */
 export function makeDeepMapChain(depth: number): Map<unknown, unknown> {
-  let mut_chain: any = new Map([["leaf", "end"]]);
+  let mut_chain: Map<unknown, unknown> = new Map([["leaf", "end"]]);
   for (let mut_index = 0; mut_index < depth; mut_index++) {
     mut_chain = new Map([["next", mut_chain]]);
   }
@@ -47,19 +47,19 @@ export function makeCyclicDeepPair(depth: number): { cyclic: any; deep: any } {
 }
 
 /**
- * Count the `{ next }` links in a chain.
+ * Walk a `{ next }` chain to its end.
  *
  * @param value - The chain.
- * @returns The chain depth.
+ * @returns The chain depth and its terminal value.
  */
-export function getChainDepth(value: unknown): number {
-  let mut_chainDepth = 0;
-  let mut_current: any = value;
+export function getChainEnd(value: unknown): { depth: number; end: unknown } {
+  let mut_depth = 0;
+  let mut_current: unknown = value;
   while (hasProp(mut_current, "next")) {
-    mut_chainDepth++;
+    mut_depth++;
     mut_current = mut_current.next;
   }
-  return mut_chainDepth;
+  return { depth: mut_depth, end: mut_current };
 }
 
 /**
@@ -70,7 +70,7 @@ export function getChainDepth(value: unknown): number {
  */
 export function getMapChainDepth(value: unknown): number {
   let mut_chainDepth = 0;
-  let mut_current: any = value;
+  let mut_current: unknown = value;
   while (mut_current instanceof Map && mut_current.has("next")) {
     mut_chainDepth++;
     mut_current = mut_current.get("next");

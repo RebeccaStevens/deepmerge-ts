@@ -14,7 +14,7 @@ import {
 } from "../src/index.ts";
 import type { FilterOut } from "../src/types/utils.ts";
 
-import { areAllNumbers, getChainDepth, getMapChainDepth, hasProp, makeDeepChain, makeDeepMapChain } from "./utils.ts";
+import { areAllNumbers, getChainEnd, getMapChainDepth, hasProp, makeDeepChain, makeDeepMapChain } from "./utils.ts";
 
 declare module "../src/types" {
   interface DeepMergeFunctionURItoKind<Ts extends ReadonlyArray<unknown>, Fs extends DeepMergeFunctionsURIs, M> {
@@ -600,6 +600,21 @@ describe("deepmergeCustom", () => {
       expect(customizedDeepmerge([1], [2])).toStrictEqual([1, 2]);
     });
 
+    it("reports a custom updater that mutates the previous hierarchy", () => {
+      const chain = makeDeepChain(10_000);
+      const customizedDeepmerge = deepmergeCustom({
+        maxDepth: 50,
+        metaDataUpdater: (previousMeta) => {
+          if (previousMeta?.hierarchy !== undefined) {
+            (previousMeta.hierarchy as unknown as unknown[]).length = 0;
+          }
+          return {};
+        },
+      });
+
+      expect(() => customizedDeepmerge(chain, chain)).toThrow(/must not mutate the meta data/u);
+    });
+
     it("cannot disable the cap by mutating the merge info", () => {
       const customizedDeepmerge = deepmergeCustom<unknown, {}, Record<string, unknown>>({
         maxDepth: 2,
@@ -640,7 +655,7 @@ describe("deepmergeCustom", () => {
 
     const chain = makeDeepChain(150);
     const merged: any = deepmergeCustom({ maxDepth: Infinity })(chain, chain);
-    expect(getChainDepth(merged)).toBe(150);
+    expect(getChainEnd(merged).depth).toBe(150);
   });
 
   it("exposes the reached depth on DeepMergeMaxDepthError", () => {
@@ -974,6 +989,16 @@ describe("deepmergeCustom", () => {
   });
 
   describe("invalid options graceful fallbacks", () => {
+    it("rejects malformed root hierarchies at setup", () => {
+      const sparse: unknown[] = [];
+      sparse.length = 1;
+
+      for (const hierarchy of [{}, [null], [{}], [{ parents: {} }], sparse]) {
+        expect(() => deepmergeCustom({}, { hierarchy } as any)).toThrow(TypeError);
+      }
+      expect(deepmergeCustom({}, { hierarchy: [] } as any)).toBeTypeOf("function");
+    });
+
     it("falls back to default merge functions when non-function / non-false values are provided", () => {
       const customized = deepmergeCustom({
         mergeRecords: "invalid",
@@ -994,9 +1019,18 @@ describe("deepmergeCustom", () => {
     });
 
     it("falls back to the default metaDataUpdater when the option is not a function", () => {
-      const customized = deepmergeCustom({ metaDataUpdater: "invalid" } as any);
+      let mut_seenHierarchy: unknown;
+      const customized = deepmergeCustom({
+        metaDataUpdater: "invalid" as any,
+        mergeOthers: (values, utils, meta) => {
+          mut_seenHierarchy = meta?.hierarchy;
+          return utils.defaultMergeFunctions.mergeOthers(values);
+        },
+      });
 
       expect(customized({ a: { b: 1 } }, { a: { c: 2 } })).toStrictEqual({ a: { b: 1, c: 2 } });
+      // A no-op updater would leave this undefined; the default one records the level.
+      expect(mut_seenHierarchy).toHaveLength(2);
     });
   });
 

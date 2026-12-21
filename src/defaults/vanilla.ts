@@ -15,8 +15,8 @@ import {
   getKeysOfObject,
   getKeysOfObjects,
   getMetaDataHierarchy,
-  getMetaDataNestedDepth,
   getObjectType,
+  isMaxDepthReached,
   objectHasProperty,
 } from "../utils.ts";
 
@@ -77,7 +77,7 @@ function mergeRecords<
   Fs extends DeepMergeFunctionsURIs,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: Ts, utils: U, meta: M): DeepMergeRecordsDefaultHKT<Ts, Fs, M> {
+>(values: Ts, utils: U, meta: M | undefined): DeepMergeRecordsDefaultHKT<Ts, Fs, M> {
   if (values.length === 2) {
     const result: Record<PropertyKey, unknown> = {};
 
@@ -139,7 +139,7 @@ function mergeRecordsGeneral<
   Fs extends DeepMergeFunctionsURIs,
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
->(values: Ts, utils: U, meta: M): DeepMergeRecordsDefaultHKT<Ts, Fs, M> {
+>(values: Ts, utils: U, meta: M | undefined): DeepMergeRecordsDefaultHKT<Ts, Fs, M> {
   const result: Record<PropertyKey, unknown> = {};
 
   for (const key of getKeysOfObjects(values)) {
@@ -250,11 +250,12 @@ function resolveCyclicReferences<
   if (hierarchy !== undefined && depth > 0) {
     return hierarchy[hierarchy.length - depth]?.result;
   }
-  if (utils.maxDepth !== undefined && getMetaDataNestedDepth(hierarchy) >= utils.maxDepth) {
-    return mergeAtMaxDepth<U, M, MI>([value], utils, meta);
-  }
   const type = getObjectType(value);
   if (type === ObjectType.RECORD) {
+    // Only records recurse, so only they need the cap.
+    if (isMaxDepthReached(utils.maxDepth, hierarchy)) {
+      return mergeAtMaxDepth<U, M, MI>([value], utils, meta);
+    }
     const record = value as Record<PropertyKey, unknown>;
     let mut_changed = false;
     const result: Record<PropertyKey, unknown> = {};

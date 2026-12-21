@@ -108,12 +108,9 @@ const pathMerge = deepmergeCustom<unknown, {}, { path: string[] }>({
 
 // The previous meta data also carries the built-in fields, while the return type stays the custom type.
 const hierarchyAwareMerge = deepmergeCustom<unknown, {}, { path: string[] }>({
-  metaDataUpdater: (previousMeta, mergeInfo) => {
-    const hierarchy = previousMeta?.hierarchy;
-    return {
-      path: [...(previousMeta?.path ?? []), ...(hierarchy === undefined ? [] : [String(mergeInfo.key)])],
-    };
-  },
+  metaDataUpdater: (previousMeta, mergeInfo) => ({
+    path: [...(previousMeta?.hierarchy ?? []).map(({ key }) => String(key)), String(mergeInfo.key)],
+  }),
 });
 
 const testHierarchyAware = hierarchyAwareMerge({ a: 1 }, { a: 2 });
@@ -121,6 +118,14 @@ expectType<{ a: number }>(testHierarchyAware);
 
 // @ts-expect-error - meta data must be a plain object; arrays are rejected.
 deepmergeCustom<unknown, {}, ReadonlyArray<unknown>>({ metaDataUpdater: () => [] });
+
+// eslint-disable-next-line ts/consistent-type-definitions -- the interface is the point: it is rejected.
+interface PathMetaInterface {
+  path: string[];
+}
+
+// @ts-expect-error - interfaces lack an implicit index signature; declare meta data with a type alias.
+deepmergeCustom<unknown, {}, PathMetaInterface>({ metaDataUpdater: () => ({ path: [] }) });
 
 const testPath = pathMerge({ a: 1 }, { a: 2 });
 expectType<{ a: number }>(testPath);

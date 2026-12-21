@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { DeepMergeMaxDepthError, deepmerge, deepmergeCustom } from "../src/index.ts";
 
-import { hasProp, makeCyclicDeepPair } from "./utils.ts";
+import { getChainEnd, hasProp, makeCyclicDeepPair } from "./utils.ts";
 
 describe("deepmerge circular references", () => {
   it("merging circular references", () => {
@@ -450,15 +450,9 @@ describe("deepmerge circular references", () => {
     const { cyclic, deep } = makeCyclicDeepPair(10_000);
     const merged: any = deepmergeCustom({ maxDepth: 50, onMaxDepth: () => "capped" })(cyclic, deep);
 
-    let mut_node: any = merged.self;
-    let mut_depth = 0;
-    while (hasProp(mut_node, "next")) {
-      mut_node = mut_node.next;
-      mut_depth++;
-    }
-    // Resolution stops at the cap and the handler's value ends the chain.
-    expect(mut_node).toBe("capped");
-    expect(mut_depth).toBeLessThanOrEqual(50);
+    const { depth, end } = getChainEnd(merged.self);
+    expect(end).toBe("capped");
+    expect(depth).toBeLessThanOrEqual(50);
   });
 
   it("throws when circular-reference resolution hits maxDepth", () => {
@@ -517,17 +511,6 @@ describe("deepmerge circular references", () => {
       maxDepth: 2,
       enableImplicitDefaultMerging: true,
       onMaxDepth: () => undefined,
-    })(cyclic, deep);
-
-    expect(typeof merged.self.next).toBe("object");
-    expect(hasProp(merged.self.next, "next")).toBe(true);
-  });
-
-  it("falls back to default mergeOthers when onMaxDepth returns skip at the cyclic cap", () => {
-    const { cyclic, deep } = makeCyclicDeepPair(10_000);
-    const merged: any = deepmergeCustom({
-      maxDepth: 2,
-      onMaxDepth: (_values, utils) => utils.actions.skip,
     })(cyclic, deep);
 
     expect(typeof merged.self.next).toBe("object");

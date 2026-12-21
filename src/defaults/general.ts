@@ -10,10 +10,9 @@ import type {
   DeepMergeSetsDefaultHKT,
   DeepMergeUtils,
   DeepMergeValueReference,
-  HierarchyValue,
   MetaDataUpdater,
 } from "../types/index.ts";
-import { DEFAULT_MAX_DEPTH } from "../utils.ts";
+import { DEFAULT_MAX_DEPTH, getMetaDataHierarchy } from "../utils.ts";
 
 /**
  * Returns an empty container of the same outward type as `value`. Used when
@@ -42,27 +41,20 @@ export function emptyLike(value: unknown): unknown {
 }
 
 /**
- * The default function to update meta data.
+ * Update the built-in meta data from the previous hierarchy.
  *
- * It builds and updates the hierarchy tree.
- *
- * @param previousMeta - The previous meta data.
+ * @param prevHierarchy - The hierarchy of the previous meta data, if any.
  * @param mergeInfo - Meta information about the current merge state.
  * @returns The updated meta data.
  */
-export function defaultMetaDataUpdater(
-  previousMeta: DeepMergeBuiltInMetaData | undefined,
+function updateHierarchyMeta(
+  prevHierarchy: ReadonlyArray<DeepMergeMergeInfo> | undefined,
   mergeInfo: Readonly<Partial<DeepMergeMergeInfo>>,
 ): DeepMergeBuiltInMetaData {
-  const prevHierarchy = previousMeta?.hierarchy;
-
   // Partial merge info (e.g. from user code calling `utils.metaDataUpdater`)
-  // does not describe a new level. Record only the built-in fields, leaving
-  // custom fields to the custom updater, and keep the hierarchy: a fabricated
-  // level would have no parents to match ancestors against.
+  // describes no new level: keep the hierarchy (never a fabricated one, or the
+  // depth limit could be defeated) and leave custom fields to the custom updater.
   if (mergeInfo.parents === undefined) {
-    // Always include `hierarchy` so a fabricated one from a custom updater
-    // cannot survive composition and defeat the depth limit.
     return {
       key: mergeInfo.key,
       values: mergeInfo.values ?? [],
@@ -71,7 +63,7 @@ export function defaultMetaDataUpdater(
     };
   }
 
-  const ancestor: HierarchyValue = {
+  const ancestor: DeepMergeMergeInfo = {
     key: mergeInfo.key,
     parents: mergeInfo.parents,
     values: mergeInfo.values ?? [],
@@ -84,10 +76,26 @@ export function defaultMetaDataUpdater(
 }
 
 /**
+ * The default function to update meta data.
+ *
+ * It builds and updates the hierarchy tree.
+ *
+ * @param previousMeta - The previous meta data.
+ * @param mergeInfo - Meta information about the current merge state.
+ * @returns The updated meta data.
+ */
+export function defaultMetaDataUpdater(
+  previousMeta: DeepMergeBuiltInMetaData | undefined,
+  mergeInfo: Readonly<Partial<DeepMergeMergeInfo>>,
+): DeepMergeBuiltInMetaData {
+  return updateHierarchyMeta(getMetaDataHierarchy(previousMeta), mergeInfo);
+}
+
+/**
  * Compose a custom meta data updater with the default one.
  *
- * The custom updater runs first, then the built-in fields (including
- * `hierarchy`) are overlaid on its result. This keeps cycle detection and
+ * The built-in fields (including `hierarchy`) are computed first and then
+ * overlaid on the custom updater's result. This keeps cycle detection and
  * depth limits working even when the custom updater discards meta data.
  *
  * @param customUpdater - The custom updater, if one was provided.
@@ -102,10 +110,26 @@ export function composeMetaDataUpdater<M extends DeepMergeMetaData, MI extends D
     return defaultUpdater as MetaDataUpdater<M, MI>;
   }
 
-  return (previousMeta, mergeInfo) => ({
-    ...customUpdater(previousMeta, mergeInfo),
-    ...defaultUpdater(previousMeta, mergeInfo),
-  });
+  return (previousMeta, mergeInfo) => {
+    // Compute the authoritative built-in meta data before the custom updater
+    // runs: it may mutate `previousMeta` or `mergeInfo`, and the depth guard
+    // must not depend on that.
+    const prevHierarchy = getMetaDataHierarchy(previousMeta);
+    const builtIn = updateHierarchyMeta(prevHierarchy, mergeInfo);
+    const prevHierarchyLength = prevHierarchy?.length;
+    const customResult = customUpdater(previousMeta, mergeInfo);
+    // O(1) tamper check instead of an O(depth) defensive copy per step: the
+    // live hierarchy is shared with later siblings, so a mutation must be
+    // reported rather than silently weaken the depth guard.
+    const nextHierarchy = getMetaDataHierarchy(previousMeta);
+    if (nextHierarchy !== prevHierarchy || nextHierarchy?.length !== prevHierarchyLength) {
+      throw new TypeError("A custom metaDataUpdater must not mutate the meta data it receives.");
+    }
+    return {
+      ...customResult,
+      ...builtIn,
+    };
+  };
 }
 
 /**
@@ -160,6 +184,22 @@ export function shouldFallbackToDefault<M extends DeepMergeMetaData, MI extends 
 }
 
 /**
+ * Get the configured cap handler, or throw when there is none.
+ *
+ * @param utils - The merge utils.
+ * @param utils.onMaxDepth - The configured cap handler, if any.
+ * @param utils.maxDepth - The configured maximum depth.
+ * @returns The `onMaxDepth` handler.
+ * @throws {DeepMergeMaxDepthError} When no `onMaxDepth` handler is configured.
+ */
+function resolveMaxDepthHandler<H>(utils: { readonly onMaxDepth: H | undefined; readonly maxDepth: number }): H {
+  if (utils.onMaxDepth === undefined) {
+    throw new DeepMergeMaxDepthError(utils.maxDepth);
+  }
+  return utils.onMaxDepth;
+}
+
+/**
  * Merge values when the maximum depth has been reached.
  *
  * @param values - The values that were not merged deeply.
@@ -173,14 +213,23 @@ export function mergeAtMaxDepth<
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
 >(values: ReadonlyArray<unknown>, utils: U, meta: M | undefined): unknown {
-  if (utils.onMaxDepth === undefined) {
-    throw new DeepMergeMaxDepthError(utils.maxDepth ?? DEFAULT_MAX_DEPTH);
-  }
+  const onMaxDepth = resolveMaxDepthHandler(utils);
 
-  const result = utils.onMaxDepth(values, utils, meta);
+  const result = onMaxDepth(values, utils, meta);
   const shouldFallback = result === actions.defaultMerge || (utils.useImplicitDefaultMerging && result === undefined);
   // `skip` must not drop data at the cap; callers rely on this normalization.
   return shouldFallback || result === actions.skip ? utils.defaultMergeFunctions.mergeOthers(values) : result;
+}
+
+/**
+ * Whether a cap result requests the default merge.
+ *
+ * @param action - The value returned by the cap handler.
+ * @param mut_target - The target written by the cap handler.
+ * @returns Whether the default merge should run.
+ */
+export function isDefaultMergeSignal(action: unknown, mut_target: DeepMergeValueReference<unknown>): boolean {
+  return action === actions.defaultMerge || mut_target.value === actions.defaultMerge;
 }
 
 /**
@@ -197,13 +246,37 @@ export function mergeAtMaxDepthInto<
   M extends DeepMergeMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
 >(mut_target: DeepMergeValueReference<unknown>, values: ReadonlyArray<unknown>, utils: U, meta: M | undefined): void {
-  if (utils.onMaxDepth === undefined) {
-    throw new DeepMergeMaxDepthError(utils.maxDepth ?? DEFAULT_MAX_DEPTH);
-  }
+  const onMaxDepth = resolveMaxDepthHandler(utils);
 
-  const action = utils.onMaxDepth(mut_target, values, utils, meta);
-  if (action === actions.defaultMerge || mut_target.value === actions.defaultMerge) {
+  const action = onMaxDepth(mut_target, values, utils, meta);
+  if (isDefaultMergeSignal(action, mut_target)) {
     utils.defaultMergeFunctions.mergeOthers(mut_target, values);
+  }
+}
+
+/**
+ * Validate the hierarchy of root meta data once, before merging.
+ *
+ * The per-level hierarchy walk trusts its entries, so a malformed root
+ * hierarchy must fail here instead of silently weakening the depth guard.
+ *
+ * @param rootMetaData - The root meta data.
+ * @throws {TypeError} When the hierarchy is malformed.
+ */
+export function validateRootHierarchy(rootMetaData: unknown): void {
+  const hierarchy = (rootMetaData as { hierarchy?: unknown } | undefined)?.hierarchy;
+  if (hierarchy === undefined) {
+    return;
+  }
+  if (!Array.isArray(hierarchy)) {
+    throw new TypeError("rootMetaData.hierarchy must be an array of entries that each have a parents array.");
+  }
+  // Index rather than `some`/`every`: they skip holes in sparse arrays.
+  for (const element of hierarchy) {
+    const entry = element as { parents?: unknown } | undefined;
+    if (!Array.isArray(entry?.parents)) {
+      throw new TypeError("rootMetaData.hierarchy must be an array of entries that each have a parents array.");
+    }
   }
 }
 

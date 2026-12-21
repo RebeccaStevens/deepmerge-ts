@@ -13,20 +13,31 @@ Mutate the target by merging the other inputs into it using the default configur
 
 If the root merge step produces a replacement instead of mutating the target (for example the `maxDepth` cap or a
 custom merge function assigning the root reference), the replacement is written back into the target: records take
-its keys and order, and arrays, maps and sets are refilled in place. A replacement of a different container kind, or
-of a non-container object, leaves the target unchanged.
+its keys and order, and arrays, maps and sets are refilled in place. A replacement of a different container kind, of
+a non-container object, or on a record or array target that cannot take it completely (non-extensible, or keys that
+cannot be removed), leaves the target unchanged; map and set targets are refilled even when sealed, since their
+contents live in internal slots. A primitive or `null` replacement is dropped. Proxy or host-object targets may still
+be partially written. Copied record and array properties are always writable data properties; only the `enumerable`
+flag is kept from the replacement.
+
+The target is mutated incrementally: if a merge function or the depth cap throws, it may already contain part of the
+merge result. Discard it, or provide `onMaxDepth` to handle the cap without throwing.
 
 ## Depth tracking with custom merge functions
 
-`maxDepth` is derived from the current `meta`: the metadata updater grows `meta.hierarchy` by one entry per nested merge
+The current depth is derived from `meta`: the meta data updater grows `meta.hierarchy` by one entry per nested merge
 step, so `meta.hierarchy.length` is the nested depth. The default updater always rebuilds the hierarchy, so the cap
 stays in effect regardless of what a custom `metaDataUpdater` returns.
 
 When a nested depth reaches `maxDepth`, deepmerge-ts stops descending and throws a `DeepMergeMaxDepthError` (a
-`RangeError` subclass carrying the `maxDepth` that was exceeded). Provide `onMaxDepth` to handle the cap instead: it
+`RangeError` subclass carrying the `maxDepth` that was reached). Provide `onMaxDepth` to handle the cap instead: it
 can return a replacement value (or, for `deepmergeInto`, assign one to `target.value`), throw its own error, or return
 `utils.actions.defaultMerge` for last-wins. `maxDepth: 0` caps at the root, and `Infinity` disables the cap. The
 fast-unsafe variants do not enforce `maxDepth`.
+
+The cap is checked after the cheap cyclic checks. Steps that return before it (a single value, or values of mismatched
+container kinds when the first value is a container) use `mergeOthers` without consulting the cap (last-wins by
+default); same-kind values at the cap, including leaf values, are handled by `onMaxDepth` or throw.
 
 Custom `mergeCircularReferences` functions, and custom merge functions that re-enter `utils.deepmerge` or
 `utils.deepmergeInto`, must bound their own recursion.
@@ -43,7 +54,7 @@ All these options are optional.
 
 #### `mergeRecords`
 
-Type: `false | (values: Record<PropertyKey, unknown>[], utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
+Type: `false | (values: ReadonlyArray<Readonly<Record<PropertyKey, unknown>>>, utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
 
 If `false`, records won't be merged. If set to a function, that function will be used to merge records.
 
@@ -51,32 +62,32 @@ Note: Records are "vanilla" objects (e.g. `{ foo: "hello", bar: "world" }`).
 
 #### `mergeArrays`
 
-Type: `false | (values: unknown[][], utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
+Type: `false | (values: ReadonlyArray<ReadonlyArray<unknown>>, utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
 
 If `false`, arrays won't be merged. If set to a function, that function will be used to merge arrays.
 
 #### `mergeMaps`
 
-Type: `false | (values: Map<unknown, unknown>[], utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
+Type: `false | (values: ReadonlyArray<Readonly<ReadonlyMap<unknown, unknown>>>, utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
 
 If `false`, maps won't be merged. If set to a function, that function will be used to merge maps.
 
 #### `mergeSets`
 
-Type: `false | (values: Set<unknown>[], utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
+Type: `false | (values: ReadonlyArray<Readonly<ReadonlySet<unknown>>>, utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
 
 If `false`, sets won't be merged. If set to a function, that function will be used to merge sets.
 
 #### `mergeCircularReferences`
 
-Type: `false | (values: unknown[], cyclicDepths: number[], utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown` <!-- markdownlint-disable-line MD013 -->
+Type: `false | (values: ReadonlyArray<unknown>, cyclicDepths: ReadonlyArray<number>, utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown` <!-- markdownlint-disable-line MD013 -->
 
 If `false`, circular references won't be resolved. If set to a function, that function will be used to merge
 circular references.
 
 #### `mergeOthers`
 
-Type: `(values: unknown[], utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
+Type: `(values: ReadonlyArray<unknown>, utils: DeepMergeUtils, meta: DeepMergeBuiltInMetaData | undefined) => unknown`
 
 If set to a function, that function will be used to merge everything else.
 
@@ -90,7 +101,7 @@ If `true`, returning `undefined` from a custom merge function will implicitly fa
 
 #### `filterValues`
 
-Type: `false | (values: unknown[], meta: DeepMergeBuiltInMetaData | undefined) => unknown[]`
+Type: `false | (values: ReadonlyArray<unknown>, meta: DeepMergeBuiltInMetaData | undefined) => ReadonlyArray<unknown>`
 
 If `false`, no values will be filtered out. If set to a function, that function will be used to filter values.
 By default, `undefined` values will be filtered out (`null` values will be kept).
@@ -104,20 +115,23 @@ See [Depth tracking with custom merge functions](#depth-tracking-with-custom-mer
 
 #### `onMaxDepth`
 
-Type: `(values: unknown[], utils: DeepMergeUtils, meta: M | undefined) => unknown` <!-- markdownlint-disable-line MD013 -->
+Type: `(values: ReadonlyArray<unknown>, utils: DeepMergeUtils, meta: M | undefined) => unknown` <!-- markdownlint-disable-line MD013 -->
 
 Called when `maxDepth` is reached, instead of throwing. Return a replacement value or throw; return
-`utils.actions.defaultMerge` to fall back to last-wins merging.
+`utils.actions.defaultMerge` to fall back to last-wins merging. Returning `utils.actions.skip` also falls back to
+last-wins merging, as does returning `undefined` when `enableImplicitDefaultMerging` is set.
 
 #### `metaDataUpdater`
 
 Type: `(previousMeta: (M & DeepMergeBuiltInMetaData) | undefined, mergeInfo: Readonly<Partial<MI>>) => M` <!-- markdownlint-disable-line MD013 -->
 
-A function used to generate/update the metadata passed down the merge tree. It receives the previous metadata (with
-the built-in fields) and information about the current merge step and returns the metadata passed to the merge
-functions for that step. `M` must be a plain object type (use a type alias rather than an `interface`). The built-in
-fields (including `hierarchy`) are composed into the result automatically, so cycle detection and depth limits keep
-working. Your fields are preserved; a built-in field with the same name is overwritten.
+A function used to generate/update the meta data passed down the merge tree. It receives the previous meta data and
+information about the current merge step and returns the meta data passed to the merge functions for that step. The
+built-in fields are present from the first nested step; at the root the previous meta data is `rootMetaData` or
+`undefined`. `M` must be a plain object type (use a type alias rather than an `interface`). The built-in fields
+(including `hierarchy`) are composed into the result automatically, so cycle detection and depth limits keep working.
+Your fields are preserved; when a field has a built-in name (`key`, `parents`, `values`, `result`, `hierarchy`), the
+built-in value wins.
 
 ### `rootMetaData`
 
@@ -184,7 +198,7 @@ All these options are optional.
 
 #### `mergeRecords`
 
-Type: `false | (target: DeepMergeValueReference<Record<PropertyKey, unknown>>, values: Record<PropertyKey, unknown>[], utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `false | (target: DeepMergeValueReference<Record<PropertyKey, unknown>>, values: ReadonlyArray<Readonly<Record<PropertyKey, unknown>>>, utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 If `false`, records won't be merged. If set to a function, that function will be used to merge records by mutating
 `target.value`.
@@ -193,35 +207,35 @@ Note: Records are "vanilla" objects (e.g. `{ foo: "hello", bar: "world" }`).
 
 #### `mergeArrays`
 
-Type: `false | (target: DeepMergeValueReference<unknown[]>, values: unknown[][], utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `false | (target: DeepMergeValueReference<unknown[]>, values: ReadonlyArray<ReadonlyArray<unknown>>, utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 If `false`, arrays won't be merged. If set to a function, that function will be used to merge arrays by mutating
 `target.value`.
 
 #### `mergeMaps`
 
-Type: `false | (target: DeepMergeValueReference<Map<unknown, unknown>>, values: Map<unknown, unknown>[], utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `false | (target: DeepMergeValueReference<Map<unknown, unknown>>, values: ReadonlyArray<Readonly<ReadonlyMap<unknown, unknown>>>, utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 If `false`, maps won't be merged. If set to a function, that function will be used to merge maps by mutating
 `target.value`.
 
 #### `mergeSets`
 
-Type: `false | (target: DeepMergeValueReference<Set<unknown>>, values: Set<unknown>[], utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `false | (target: DeepMergeValueReference<Set<unknown>>, values: ReadonlyArray<Readonly<ReadonlySet<unknown>>>, utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 If `false`, sets won't be merged. If set to a function, that function will be used to merge sets by mutating
 `target.value`.
 
 #### `mergeCircularReferences`
 
-Type: `false | (target: DeepMergeValueReference<unknown>, values: object[], utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `false | (target: DeepMergeValueReference<unknown>, values: ReadonlyArray<object>, utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 If `false`, circular references won't be resolved. If set to a function, that function will be used to merge
 circular references by mutating `target.value`.
 
 #### `mergeOthers`
 
-Type: `(target: DeepMergeValueReference<unknown>, values: unknown[], utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `(target: DeepMergeValueReference<unknown>, values: ReadonlyArray<unknown>, utils: DeepMergeIntoUtils, meta: DeepMergeBuiltInMetaData | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 If set to a function, that function will be used to merge everything else by mutating `target.value`.
 
@@ -229,7 +243,7 @@ Note: This includes merging mixed types, such as merging a map with an array.
 
 #### `filterValues`
 
-Type: `false | (values: unknown[], meta: DeepMergeBuiltInMetaData | undefined) => unknown[]`
+Type: `false | (values: ReadonlyArray<unknown>, meta: DeepMergeBuiltInMetaData | undefined) => ReadonlyArray<unknown>`
 
 If `false`, no values will be filtered out. If set to a function, that function will be used to filter values.
 By default, `undefined` values will be filtered out (`null` values will be kept).
@@ -243,20 +257,22 @@ See [Depth tracking with custom merge functions](#depth-tracking-with-custom-mer
 
 #### `onMaxDepth`
 
-Type: `(target: DeepMergeValueReference<unknown>, values: unknown[], utils: DeepMergeIntoUtils, meta: M | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
+Type: `(target: DeepMergeValueReference<unknown>, values: ReadonlyArray<unknown>, utils: DeepMergeIntoUtils, meta: M | undefined) => void | symbol` <!-- markdownlint-disable-line MD013 -->
 
 Called when `maxDepth` is reached, instead of throwing. Assign a replacement value to `target.value` or throw; return
-`utils.actions.defaultMerge` to fall back to last-wins merging.
+`utils.actions.defaultMerge` to fall back to last-wins merging. A returned replacement value is ignored.
 
 #### `metaDataUpdater`
 
 Type: `(previousMeta: (M & DeepMergeBuiltInMetaData) | undefined, mergeInfo: Readonly<Partial<MI>>) => M` <!-- markdownlint-disable-line MD013 -->
 
-A function used to generate/update the metadata passed down the merge tree. It receives the previous metadata (with
-the built-in fields) and information about the current merge step and returns the metadata passed to the merge
-functions for that step. `M` must be a plain object type (use a type alias rather than an `interface`). The built-in
-fields (including `hierarchy`) are composed into the result automatically, so cycle detection and depth limits keep
-working. Your fields are preserved; a built-in field with the same name is overwritten.
+A function used to generate/update the meta data passed down the merge tree. It receives the previous meta data and
+information about the current merge step and returns the meta data passed to the merge functions for that step. The
+built-in fields are present from the first nested step; at the root the previous meta data is `rootMetaData` or
+`undefined`. `M` must be a plain object type (use a type alias rather than an `interface`). The built-in fields
+(including `hierarchy`) are composed into the result automatically, so cycle detection and depth limits keep working.
+Your fields are preserved; when a field has a built-in name (`key`, `parents`, `values`, `result`, `hierarchy`), the
+built-in value wins.
 
 ### `rootMetaData`
 
@@ -330,13 +346,15 @@ available (they don't apply to the fast variants). Their option types are `DeepM
 - **No prototype pollution interception:** Assumes trusted data and directly assigns properties.
 
 > [!WARNING]
-> Only use these functions with **trusted, non-circular data**. Using them with untrusted user data can lead to
-> serious security vulnerabilities:
+> Only use these functions with **trusted, non-circular, regular data**. Regular means plain objects, arrays, maps and
+> sets - no proxies, getters, sealed/frozen containers or objects with locked keys. Using them with untrusted user data
+> can lead to serious security vulnerabilities:
 >
 > - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can
 >   pollute object prototypes.
 > - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic or
 >   deeply nested input will cause infinite recursion and crash via stack overflow.
+> - **Irregular containers:** The merge can throw or silently skip writes on non-writable or exotic targets.
 
 ## Utility Functions
 
@@ -369,8 +387,9 @@ It is exported as a type only, so its members can't be used as values.
 
 ### `DeepMergeMaxDepthError`
 
-Thrown when a merge exceeds `maxDepth` and no `onMaxDepth` handler is configured. It extends `RangeError` and exposes
-the exceeded `maxDepth` on the `maxDepth` property.
+Thrown when a merge reaches `maxDepth` and no `onMaxDepth` handler is configured. It extends `RangeError` and exposes
+the reached `maxDepth` on the `maxDepth` property. For `deepmergeInto` the target may already be partially merged when
+this is thrown.
 
 ## Exported Types
 
@@ -381,7 +400,7 @@ The following types are exported for convenience.
   variants.
 - `DeepMergeUtils` & `DeepMergeIntoUtils` — The utils passed to custom merge functions.
 - `DeepMergeFastUnsafeUtils` & `DeepMergeIntoFastUnsafeUtils` — The utils passed to fast-unsafe merge functions.
-- `DeepMergeMetaData` & `DeepMergeMergeInfo` & `DeepMergeBuiltInMetaData` & `HierarchyValue` — Types related to the merge metadata.
+- `DeepMergeMetaData` & `DeepMergeMergeInfo` & `DeepMergeBuiltInMetaData` — Types related to the merge meta data.
 - `DeepMergeFunctionsDefaults` & `DeepMergeIntoFunctionsDefaults` — The default merge functions.
 - `DeepMergeFunctionsDefaultsFastUnsafe` & `DeepMergeIntoFunctionsDefaultsFastUnsafe` — The default fast-unsafe merge
   functions.

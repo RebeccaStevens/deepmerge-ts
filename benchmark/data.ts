@@ -91,13 +91,13 @@ function generateData(): BenchmarkData {
  * @returns a function returning a number in the range [0, 1).
  */
 function createRng(seed: number): () => number {
-  let state = seed >>> 0;
+  let mut_state = seed >>> 0;
   return () => {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+    mut_state = (mut_state + 0x6d_2b_79_f5) >>> 0;
+    let mut_t = mut_state;
+    mut_t = Math.imul(mut_t ^ (mut_t >>> 15), mut_t | 1);
+    mut_t ^= mut_t + Math.imul(mut_t ^ (mut_t >>> 7), mut_t | 61);
+    return ((mut_t ^ (mut_t >>> 14)) >>> 0) / 4_294_967_296;
   };
 }
 
