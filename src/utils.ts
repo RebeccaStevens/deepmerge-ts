@@ -47,17 +47,6 @@ export function getObjectType(object: unknown): ObjectType {
  *
  * Note: Only keys to enumerable properties are returned.
  *
- * @deprecated Use `getKeysOfObjects` instead.
- * @param objects - An array of objects to get the keys of.
- * @returns A set containing all the keys of all the given objects.
- */
-export const getKeys = getKeysOfObjects;
-
-/**
- * Get the keys of the given objects including symbol keys.
- *
- * Note: Only keys to enumerable properties are returned.
- *
  * @param objects - An array of objects to get the keys of.
  * @returns A set containing all the keys of all the given objects.
  */
