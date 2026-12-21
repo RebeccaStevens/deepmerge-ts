@@ -35,7 +35,7 @@ export type MergeFunctions<
   >(
     values: Ts,
     utils: U,
-    meta: M,
+    meta: M | undefined,
   ) => DeepMergeRecordsDefaultHKT<Ts, Fs, M>;
   mergeArrays: typeof mergeArrays;
   mergeSets: typeof mergeSets;

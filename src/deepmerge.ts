@@ -1,7 +1,7 @@
 import { actions } from "./actions.ts";
 import {
+  composeMetaDataUpdater,
   defaultFilterValues,
-  defaultMetaDataUpdater,
   resolveCustomMergeFunctions,
   shouldFallbackToDefault,
 } from "./defaults/general.ts";
@@ -128,12 +128,13 @@ function getUtils<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo = D
   customizedDeepmerge: DeepMergeUtils<M, MI>["deepmerge"],
 ): DeepMergeUtils<M, MI> {
   const defaultMergeFns = defaultMergeFunctions as MergeFunctions<M, MI>;
-  const defaultMetaDataUpd = defaultMetaDataUpdater as MetaDataUpdater<M, MI>;
 
   return {
     defaultMergeFunctions: defaultMergeFns,
     mergeFunctions: resolveCustomMergeFunctions(options, defaultMergeFns) as DeepMergeUtils<M, MI>["mergeFunctions"],
-    metaDataUpdater: typeof options.metaDataUpdater === "function" ? options.metaDataUpdater : defaultMetaDataUpd,
+    metaDataUpdater: composeMetaDataUpdater<M, MI>(
+      options.metaDataUpdater as MetaDataUpdater<M, MI> | undefined,
+    ),
     deepmerge: customizedDeepmerge,
     useImplicitDefaultMerging: options.enableImplicitDefaultMerging ?? false,
     filterValues:

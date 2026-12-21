@@ -36,9 +36,12 @@ export type DeepMergeIntoFastUnsafeOptions = Partial<
 /**
  * The function used to update the meta data for a merge.
  *
- * Receives the previous meta data and a fresh {@link DeepMergeMergeInfo}
+ * Receives the previous meta data and a partial {@link DeepMergeMergeInfo}
  * describing the current merge step (its `key`, `parents`, `values`, and
- * `result`). Return the next meta value to pass down the merge tree.
+ * `result` may be absent on partial updates). The first call receives
+ * `rootMetaData` or `undefined`; meta data from nested steps includes the
+ * built-in fields. Return the next meta value to pass down the merge tree; the
+ * built-in fields are added to it automatically.
  *
  * @param previousMeta - The previous meta data.
  * @param mergeInfo - The meta data about the current merge operation.
@@ -57,7 +60,7 @@ export type DeepMergeIntoFastUnsafeOptions = Partial<
 export type MetaDataUpdater<
   in out M extends DeepMergeMetaData = DeepMergeBuiltInMetaData,
   MI extends DeepMergeMergeInfo = DeepMergeMergeInfo,
-> = (previousMeta: M | undefined, mergeInfo: Readonly<Partial<MI>>) => M;
+> = (previousMeta: (M & DeepMergeBuiltInMetaData) | undefined, mergeInfo: Readonly<Partial<MI>>) => M;
 
 /**
  * All the options the user can pass to customize deepmerge.

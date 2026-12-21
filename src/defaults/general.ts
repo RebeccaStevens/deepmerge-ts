@@ -9,6 +9,7 @@ import type {
   DeepMergeUtils,
   DeepMergeValueReference,
   HierarchyValue,
+  MetaDataUpdater,
 } from "../types/index.ts";
 
 /**
@@ -50,17 +51,59 @@ export function defaultMetaDataUpdater(
   previousMeta: DeepMergeBuiltInMetaData | undefined,
   mergeInfo: DeepMergeMergeInfo,
 ): DeepMergeBuiltInMetaData {
+  const prevHierarchy = previousMeta?.hierarchy;
+
+  // Partial merge info (e.g. from user code calling `utils.metaDataUpdater`)
+  // does not describe a new level. Record only the built-in fields, leaving
+  // custom fields to the custom updater, and keep the hierarchy: a fabricated
+  // level would have no parents to match ancestors against.
+  if (mergeInfo.parents === undefined) {
+    // Always include `hierarchy` so a fabricated one from a custom updater
+    // cannot survive composition and defeat the depth limit.
+    return {
+      key: mergeInfo.key,
+      values: mergeInfo.values ?? [],
+      result: mergeInfo.result,
+      hierarchy: prevHierarchy ?? [],
+    };
+  }
+
   const ancestor: HierarchyValue = {
     key: mergeInfo.key,
     parents: mergeInfo.parents,
-    values: mergeInfo.values,
+    values: mergeInfo.values ?? [],
     result: mergeInfo.result,
   };
-  const prevHierarchy = previousMeta?.hierarchy;
   return {
     ...ancestor,
     hierarchy: prevHierarchy === undefined ? [ancestor] : [...prevHierarchy, ancestor],
   };
+}
+
+/**
+ * Compose a custom meta data updater with the default one.
+ *
+ * The custom updater runs first, then the built-in fields (including
+ * `hierarchy`) are overlaid on its result. This keeps cycle detection and
+ * depth limits working even when the custom updater discards meta data.
+ *
+ * @param customUpdater - The custom updater, if one was provided.
+ * @returns The meta data updater to use.
+ */
+export function composeMetaDataUpdater<M extends DeepMergeMetaData, MI extends DeepMergeMergeInfo>(
+  customUpdater: MetaDataUpdater<M, MI> | undefined,
+): MetaDataUpdater<M, MI> {
+  const defaultUpdater = defaultMetaDataUpdater as MetaDataUpdater<DeepMergeBuiltInMetaData, MI>;
+
+  if (typeof customUpdater !== "function") {
+    return defaultUpdater as MetaDataUpdater<M, MI>;
+  }
+
+  return (previousMeta, mergeInfo) =>
+    ({
+      ...(customUpdater(previousMeta, mergeInfo) ?? {}),
+      ...defaultUpdater(previousMeta as DeepMergeBuiltInMetaData | undefined, mergeInfo),
+    }) as M;
 }
 
 /**

@@ -415,24 +415,22 @@ export type HierarchyValue = Readonly<{
 }>;
 
 /**
- * The root metadata type.
- */
-export type DeepMergeRootMetaData = undefined;
-
-/**
  * The built-in metadata type used by deepmerge.
  */
-export type DeepMergeBuiltInMetaData =
-  | DeepMergeRootMetaData
-  | (Partial<DeepMergeMergeInfo> &
-      Readonly<{
-        hierarchy?: ReadonlyArray<HierarchyValue>;
-      }>);
+export type DeepMergeBuiltInMetaData = Partial<DeepMergeMergeInfo> &
+  Readonly<{
+    hierarchy?: ReadonlyArray<HierarchyValue>;
+  }>;
 
 /**
  * The metadata type used by deepmerge.
+ *
+ * Metadata is a plain object: the built-in fields are composed into it by the
+ * library. Arrays, functions, `Map`s and `Set`s are rejected at the type level
+ * because the composed fields could not be preserved on them. `undefined`
+ * covers the root and fast-mode cases.
  */
-export type DeepMergeMetaData = unknown;
+export type DeepMergeMetaData = Record<PropertyKey, unknown> | undefined;
 
 /**
  * Information about a single merge step, passed to {@link MetaDataUpdater}.
