@@ -280,6 +280,33 @@ declare module "deepmerge-ts" {
 }
 ```
 
+Because `filterValues` runs before every merge step and its result is what gets merged, it can also validate or
+preprocess values instead of dropping them. Here's an example that rejects non-extensible containers before
+`deepmergeInto` can try to mutate them:
+
+```ts
+import { deepmergeIntoCustom } from "deepmerge-ts";
+
+const mergeIntoStrict = deepmergeIntoCustom({
+  filterValues(values) {
+    for (const value of values) {
+      if (typeof value === "object" && value !== null && !Object.isExtensible(value)) {
+        throw new Error("cannot merge into a non-extensible object");
+      }
+    }
+    // Keep the default filtering of undefined values.
+    return values.filter((value) => value !== undefined);
+  },
+});
+
+mergeIntoStrict({ a: 1 }, { b: 2 }); // => { a: 1, b: 2 }
+mergeIntoStrict(Object.freeze({ a: 1 }), { b: 2 }); // throws
+```
+
+`filterValues` sees every value that enters a merge step, including the target at the root, so the check fires before
+anything is mutated. Two caveats: it is not called while circular references are being resolved, and it cannot tell
+inputs apart from the object that will be mutated - keep the check limited to the invariant you actually need.
+
 ## Meta Data
 
 The merge functions receive meta data describing the current merge step. At the root they receive `undefined` (or the

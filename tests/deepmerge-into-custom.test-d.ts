@@ -47,10 +47,14 @@ const undefTarget = { foo: "abc" };
 noFilterInto(undefTarget, { foo: undefined });
 expectType<{ foo: string }>(undefTarget);
 
-// metaDataUpdater can track custom meta data via the rootMetaData overload.
+// metaDataUpdater can track custom meta data via the rootMetaData overload and read the built-in hierarchy.
 const pathMergeInto = deepmergeIntoCustom<unknown, { path: string[] }>({
   metaDataUpdater: (previousMeta, mergeInfo) => ({
-    path: [...(previousMeta?.path ?? []), String(mergeInfo.key)],
+    path: [
+      ...(previousMeta?.path ?? []),
+      ...(previousMeta?.hierarchy ?? []).map(({ key }) => String(key)),
+      String(mergeInfo.key),
+    ],
   }),
 });
 
