@@ -425,14 +425,14 @@ export type DeepMergeMetaData = Record<PropertyKey, unknown> | undefined;
 /**
  * Information about a single merge step, passed to {@link MetaDataUpdater}.
  *
- * - `key` — the key being merged: a `Record` property key or a `Map` key
+ * - `key`: the key being merged, a `Record` property key or a `Map` key
  * (map keys can be any value, including `undefined`).
- * - `parents` — the input values (in their original positions) that are
+ * - `parents`: the input values (in their original positions) that are
  * being merged at this step.
- * - `values` — the candidate values for `key` extracted from `parents`
+ * - `values`: the candidate values for `key` extracted from `parents`
  * (for `deepmergeInto`, the target's value is at index 0 when the target
  * has the key).
- * - `result` — the partial merge result computed so far for this step
+ * - `result`: the partial merge result computed so far for this step
  * (`deepmergeInto` normally reports the target value being mutated).
  */
 export type DeepMergeMergeInfo = Readonly<{
@@ -441,9 +441,3 @@ export type DeepMergeMergeInfo = Readonly<{
   values: ReadonlyArray<unknown>;
   result: unknown;
 }>;
-
-/**
- * @deprecated Use {@link DeepMergeMergeInfo} instead. This alias will be
- * removed in a future major release.
- */
-export type DeepMergeMetaMetaData = DeepMergeMergeInfo;

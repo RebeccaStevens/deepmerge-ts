@@ -70,7 +70,7 @@ bunx jsr add @rebeccastevens/deepmerge
 - Map and Set merging support.
 - Circular reference support.
 - Security safeguards.
-- Recursion depth limit (defaults to `1000`) to prevent stack exhaustion; reaching it throws `DeepMergeMaxDepthError` unless `onMaxDepth` handles it.
+- Recursion depth limit (defaults to `1000`) to prevent stack exhaustion.
 - High-performance `deepmergeFastUnsafe` variants for trusted data.
 - Customized merging.
 

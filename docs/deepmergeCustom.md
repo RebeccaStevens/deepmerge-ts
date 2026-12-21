@@ -280,17 +280,22 @@ declare module "deepmerge-ts" {
 }
 ```
 
-Because `filterValues` runs before every merge step and its result is what gets merged, it can also validate or
-preprocess values instead of dropping them. Here's an example that rejects non-extensible containers before
-`deepmergeInto` can try to mutate them:
+`filterValues` can also validate or preprocess values; see
+[Validating values before `deepmergeInto`](#validating-values-before-deepmergeinto) for an example and its limitations.
+
+### Validating values before `deepmergeInto`
+
+Because `filterValues` runs before every merge step and its result is what gets merged, it can validate values
+instead of dropping them. Here's an example that rejects a non-extensible target at the root before `deepmergeInto`
+can try to mutate it:
 
 ```ts
 import { deepmergeIntoCustom } from "deepmerge-ts";
 
 const mergeIntoStrict = deepmergeIntoCustom({
-  filterValues(values) {
-    // At the root, values[0] is the target that will be mutated.
-    const target = values[0];
+  filterValues(values, meta) {
+    // The root step is the only one guaranteed to receive the caller's target as values[0].
+    const target = meta === undefined ? values[0] : undefined;
     if (typeof target === "object" && target !== null && !Object.isExtensible(target)) {
       throw new Error("cannot merge into a non-extensible object");
     }
@@ -304,24 +309,24 @@ mergeIntoStrict(target, { b: 2 }); // target is now { a: 1, b: 2 }
 mergeIntoStrict(Object.freeze({ a: 1 }), { b: 2 }); // throws
 ```
 
-`filterValues` sees every value that enters a merge step, including the target at the root, so at the root the check
-fires before anything is mutated; a nested value is only checked when its own step starts, after earlier keys may
-already have been written. Two caveats: it is not called while circular references are being resolved, and it cannot
-tell inputs apart from the object that will be mutated - keep the check limited to the invariant you actually need.
+`filterValues` sees every value that enters a merge step, including the target at the root, so checking only the root
+step fires before anything is mutated without rejecting frozen sources (nested steps may pass a source value as
+`values[0]`). Two caveats: it is not called while circular references are being resolved, and it cannot tell inputs
+apart from the object that will be mutated - keep the check limited to the invariant you actually need.
 
 ## Meta Data
 
 The merge functions receive meta data describing the current merge step. At the root they receive `undefined` (or the
 `rootMetaData` you passed); nested steps receive an object that, by default, contains:
 
-- `key` — the key being merged: a record property key or a map key (map keys can be any value).
-- `parents` — the values being merged at this level.
-- `values` — the candidate values found under `key` in each of the `parents` (for `deepmergeInto` the target's value
-  is at index 0 when the target has the key).
-- `result` — the partial merge result computed so far for this step (for `deepmergeInto` this is normally the target
-  value being mutated).
-- `hierarchy` — the chain of merge steps recorded so far, outermost first with the current step last; each entry has
-  the same `key`, `parents`, `values` and `result` shape.
+- `key`: the key being merged, a record property key or a map key (map keys can be any value).
+- `parents`: the values being merged at this level.
+- `values`: the values being merged for the current key.
+- `result`: the partial merge result for this step.
+- `hierarchy`: the chain of merge steps, outermost first.
+
+Each `hierarchy` entry has the same `key`, `parents`, `values` and `result` shape; for `deepmergeInto` the target's
+value is at index 0 of `values` when the target has the key, and `result` is normally the target value being mutated.
 
 The fast-unsafe variants don't track meta data, so these fields are only provided by the standard variants.
 
