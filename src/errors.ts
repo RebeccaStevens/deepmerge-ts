@@ -1,5 +1,5 @@
 /**
- * The error thrown when the merge depth exceeds the configured `maxDepth`.
+ * The error thrown when the merge reaches the configured `maxDepth`.
  *
  * Extends {@link RangeError} so generic error handling that expects a value
  * outside its allowed range still catches it, while
@@ -7,21 +7,21 @@
  * condition.
  */
 export class DeepMergeMaxDepthError extends RangeError {
-  public override name = "DeepMergeMaxDepthError";
+  public override readonly name = "DeepMergeMaxDepthError";
 
   /**
-   * The maximum merge depth that was exceeded.
+   * The maximum merge depth that was reached.
    */
   public readonly maxDepth: number;
 
   /**
-   * Create the error for an exceeded maximum merge depth.
+   * Create the error for a reached maximum merge depth.
    *
-   * @param maxDepth - The maximum merge depth that was exceeded.
+   * @param maxDepth - The maximum merge depth that was reached.
    */
   public constructor(maxDepth: number) {
     super(
-      `The maximum merge depth of ${maxDepth} was exceeded. Increase the \`maxDepth\` option to merge deeper values.`,
+      `The maximum merge depth of ${maxDepth} was reached. Increase the \`maxDepth\` option, or provide an \`onMaxDepth\` handler, to merge deeper values.`,
     );
     this.maxDepth = maxDepth;
   }

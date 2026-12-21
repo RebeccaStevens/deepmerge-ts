@@ -659,6 +659,33 @@ describe("deepmergeInto", () => {
     expect(x.a0, "Safe output").not.toBe(true);
   });
 
+  it("guards against prototype pollution with 3 or more records", () => {
+    const payload = '{"__proto__":{"a0":true}}';
+    const x: any = JSON.parse(payload);
+    const target: any = {};
+
+    deepmergeInto(target, x, { b: 2 });
+
+    expect(target.b).toBe(2);
+    expect(Object.getPrototypeOf(target)).toBe(Object.prototype);
+    expect(Object.hasOwn(target, "__proto__")).toBe(true);
+    expect(({} as any).a0).not.toBe(true);
+    expect(target.a0).not.toBe(true);
+  });
+
+  it("keeps own __proto__ keys safe while resolving cyclic references", () => {
+    const a: any = {};
+    a.self = a;
+    const plain: any = JSON.parse('{"__proto__":{"a0":true}}');
+    const target: any = {};
+
+    deepmergeInto(target, a, { self: plain });
+
+    expect(Object.getPrototypeOf(target.self)).toBe(Object.prototype);
+    expect(Object.hasOwn(target.self, "__proto__")).toBe(true);
+    expect(({} as any).a0).not.toBe(true);
+  });
+
   it("does not mutate nested array input containers", () => {
     const yArr = [4, 5];
     const x = { items: [1, 2, 3] };
@@ -705,7 +732,7 @@ describe("deepmergeInto", () => {
     const a = { sub: { items: [1, 2] } };
     const b = { sub: { items: [3, 4] } };
 
-    for (let i = 0; i < 50; i++) {
+    for (let mut_i = 0; mut_i < 50; mut_i++) {
       deepmergeInto({}, a, b);
     }
 
@@ -721,7 +748,7 @@ describe("deepmergeInto", () => {
     const bMap = new Map<string, number>([["b", 2]]);
     const b = { s: bSet, m: bMap };
 
-    for (let i = 0; i < 50; i++) {
+    for (let mut_i = 0; mut_i < 50; mut_i++) {
       deepmergeInto({}, a, b);
     }
 
@@ -768,7 +795,7 @@ describe("deepmergeInto", () => {
     const a = { m: new Map([["x", { items: [1, 2] }]]) };
     const b = { m: new Map([["x", { items: [3, 4] }]]) };
 
-    for (let i = 0; i < 50; i++) {
+    for (let mut_i = 0; mut_i < 50; mut_i++) {
       deepmergeInto({}, a, b);
     }
 

@@ -549,6 +549,12 @@ describe("deepmergeIntoCustom", () => {
     expect(target.self).toBe("[CUSTOM_CIRCULAR]");
   });
 
+  it("throws for same-kind leaf values at the cap when the target lacks the key", () => {
+    expect(() => deepmergeIntoCustom({ maxDepth: 1 })({}, { updated: new Date(1) }, { updated: new Date(2) })).toThrow(
+      DeepMergeMaxDepthError,
+    );
+  });
+
   it("throws beyond maxDepth by default", () => {
     const customizedDeepmerge = deepmergeIntoCustom({
       maxDepth: 1,
@@ -582,17 +588,23 @@ describe("deepmergeIntoCustom", () => {
       maxDepth: 50,
     });
 
-    let mut_deepA: any = { val: 1 };
-    let mut_deepB: any = { val: 2 };
-    for (let mut_i = 0; mut_i < 5000; mut_i++) {
-      mut_deepA = { next: mut_deepA };
-      mut_deepB = { next: mut_deepB };
-    }
+    const deepA = makeDeepChain(5000);
+    const deepB = makeDeepChain(5000);
 
-    expect(() => customizedDeepmerge(mut_deepA, mut_deepB)).toThrow(DeepMergeMaxDepthError);
+    expect(() => customizedDeepmerge(deepA, deepB)).toThrow(DeepMergeMaxDepthError);
   });
 
   describe("invalid options graceful fallbacks", () => {
+    it("rejects malformed root hierarchies at setup", () => {
+      const sparse: unknown[] = [];
+      sparse.length = 1;
+
+      for (const hierarchy of [{}, [null], [{}], [{ parents: {} }], sparse]) {
+        expect(() => deepmergeIntoCustom({}, { hierarchy } as any)).toThrow(TypeError);
+      }
+      expect(deepmergeIntoCustom({}, { hierarchy: [] } as any)).toBeTypeOf("function");
+    });
+
     it("falls back to default merge functions and maxDepth when invalid values are provided", () => {
       const customized = deepmergeIntoCustom({
         mergeRecords: "invalid",
@@ -677,6 +689,34 @@ describe("deepmergeIntoCustom", () => {
     cappedMerge(orderedTarget, { b: 1, a: 1 });
     expect(Object.keys(orderedTarget)).toStrictEqual(["b", "a"]);
 
+    // Copied properties are normalized to writable data properties.
+    const frozenSource: Record<string, number> = Object.freeze({ a: 1 });
+    const normalizedTarget: Record<string, number> = {};
+    cappedMerge(normalizedTarget, frozenSource);
+    expect(Object.getOwnPropertyDescriptor(normalizedTarget, "a")).toMatchObject({
+      value: 1,
+      writable: true,
+      configurable: true,
+    });
+
+    // Array indices keep the replacement's enumerability.
+    const hiddenIndexSource = [1, 2];
+    Object.defineProperty(hiddenIndexSource, "0", { enumerable: false });
+    const hiddenIndexTarget: unknown[] = [0, 0];
+    cappedMerge(hiddenIndexTarget, hiddenIndexSource);
+    expect(Object.getOwnPropertyDescriptor(hiddenIndexTarget, "0")?.enumerable).toBe(false);
+
+    // An inherited setter cannot intercept the write-back.
+    const protoTarget: Record<string, number> = Object.create({
+      // eslint-disable-next-line accessor-pairs -- Only the setter is needed here.
+      set a(_value: number) {
+        // Ignore the assignment.
+      },
+    });
+    deepmergeIntoCustom()(protoTarget, 5, { a: 1 });
+    expect(Object.hasOwn(protoTarget, "a")).toBe(true);
+    expect(protoTarget["a"]).toBe(1);
+
     // A target that cannot take the replacement completely is left unchanged.
     const sealedTarget = Object.seal({ a: 1 });
     cappedMerge(sealedTarget, { b: 2 });
@@ -741,6 +781,32 @@ describe("deepmergeIntoCustom", () => {
     cappedMerge(extraTarget, extraSource);
     expect([...extraTarget]).toStrictEqual([1, 2]);
     expect((extraTarget as { extra?: string }).extra).toBe("x");
+
+    // Sparse arrays keep their holes.
+    const sparseSource: number[] = [];
+    sparseSource.length = 3;
+    sparseSource[0] = 1;
+    sparseSource[2] = 3;
+    const sparseTarget = [0, 0, 0, 0];
+    cappedMerge(sparseTarget, sparseSource);
+    expect(sparseTarget).toHaveLength(3);
+    expect(sparseTarget[0]).toBe(1);
+    expect(sparseTarget[2]).toBe(3);
+    expect(Object.hasOwn(sparseTarget, 1)).toBe(false);
+
+    // Stale extra properties on the target are removed, and symbol extras of the result are copied.
+    const staleTarget: unknown[] = [0];
+    (staleTarget as { stale?: boolean }).stale = true;
+    cappedMerge(staleTarget, [1]);
+    expect([...staleTarget]).toStrictEqual([1]);
+    expect(Object.hasOwn(staleTarget, "stale")).toBe(false);
+
+    const extraSymbol = Symbol("extra");
+    const symbolSource: unknown[] = [1];
+    (symbolSource as any)[extraSymbol] = 2;
+    const symbolExtraTarget: unknown[] = [];
+    cappedMerge(symbolExtraTarget, symbolSource);
+    expect((symbolExtraTarget as any)[extraSymbol]).toBe(2);
   });
 
   it("keeps __proto__ as an own key in the root write-back", () => {
@@ -790,17 +856,21 @@ describe("deepmergeIntoCustom", () => {
 
   it("uses onMaxDepth instead of mergeOthersInto at the cap", () => {
     const target = makeDeepChain(10_000);
+    let mut_capMeta: { readonly key?: unknown; readonly hierarchy?: ReadonlyArray<unknown> } | undefined;
     deepmergeIntoCustom({
       maxDepth: 2,
       mergeOthers: (mut_target) => {
         mut_target.value = "ordinary";
       },
-      onMaxDepth: (mut_target) => {
+      onMaxDepth: (mut_target, _values, _utils, meta) => {
+        mut_capMeta = meta;
         mut_target.value = "capped";
       },
     })(target, makeDeepChain(10_000));
 
     expect(target.next.next).toBe("capped");
+    expect(mut_capMeta?.key).toBe("next");
+    expect(mut_capMeta?.hierarchy).toHaveLength(2);
   });
 
   it("propagates errors thrown by onMaxDepth", () => {

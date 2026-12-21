@@ -405,21 +405,11 @@ type DeepMergeLeafApplyFilter<
   : never;
 
 /**
- * A level in the merge hierarchy.
- */
-export type HierarchyValue = Readonly<{
-  key: unknown;
-  parents: ReadonlyArray<unknown>;
-  values: ReadonlyArray<unknown>;
-  result: unknown;
-}>;
-
-/**
  * The built-in metadata type used by deepmerge.
  */
 export type DeepMergeBuiltInMetaData = Partial<DeepMergeMergeInfo> &
   Readonly<{
-    hierarchy?: ReadonlyArray<HierarchyValue>;
+    hierarchy?: ReadonlyArray<DeepMergeMergeInfo>;
   }>;
 
 /**

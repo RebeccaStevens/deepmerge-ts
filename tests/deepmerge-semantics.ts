@@ -119,7 +119,7 @@ export function testIntoMutationAndCopySemantics(merge: IntoMergeFn) {
       const expectedA = structuredClone(a);
       const expectedB = structuredClone(b);
 
-      for (let i = 0; i < 50; i++) {
+      for (let mut_i = 0; mut_i < 50; mut_i++) {
         merge({}, a, b);
       }
 
@@ -135,7 +135,7 @@ export function testIntoMutationAndCopySemantics(merge: IntoMergeFn) {
       const expectedA = structuredClone(a);
       const expectedB = structuredClone(b);
 
-      for (let i = 0; i < 50; i++) {
+      for (let mut_i = 0; mut_i < 50; mut_i++) {
         merge(target, a, b);
       }
 
@@ -170,7 +170,7 @@ export function testIntoMutationAndCopySemantics(merge: IntoMergeFn) {
       const expectedA = structuredClone(a);
       const expectedB = structuredClone(b);
 
-      for (let i = 0; i < 50; i++) {
+      for (let mut_i = 0; mut_i < 50; mut_i++) {
         merge({}, a, b);
       }
 
@@ -483,7 +483,7 @@ export function testSourceMutationAndCopySemantics(merge: MergeFn) {
       const expectedA = structuredClone(a);
       const expectedB = structuredClone(b);
 
-      for (let i = 0; i < 50; i++) {
+      for (let mut_i = 0; mut_i < 50; mut_i++) {
         merge(a, b);
       }
 
@@ -509,7 +509,7 @@ export function testSourceMutationAndCopySemantics(merge: MergeFn) {
       const expectedA = structuredClone(a);
       const expectedB = structuredClone(b);
 
-      for (let i = 0; i < 50; i++) {
+      for (let mut_i = 0; mut_i < 50; mut_i++) {
         merge(a, b);
       }
 

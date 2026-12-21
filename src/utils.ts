@@ -1,4 +1,4 @@
-import type { HierarchyValue } from "./types/merging.ts";
+import type { DeepMergeMergeInfo } from "./types/merging.ts";
 
 /**
  * The different types of objects deepmerge-ts support.
@@ -173,7 +173,7 @@ function isRecord(value: object): value is Record<PropertyKey, unknown> {
  */
 export function getCyclicReferenceDepth(
   object: unknown,
-  hierarchy: ReadonlyArray<HierarchyValue> | undefined,
+  hierarchy: ReadonlyArray<DeepMergeMergeInfo> | undefined,
   index: number,
 ): number {
   // If there is no hierarchy, then there can be no cyclic reference.
@@ -189,6 +189,8 @@ export function getCyclicReferenceDepth(
   let mut_depth = 1;
 
   // Check if the child is an ancestor of itself.
+  // Hierarchy entries are trusted here: root meta data is validated once at
+  // setup and updaters must return well-formed entries.
   for (let mut_index = hierarchy.length - 1; mut_index >= 0; mut_index--) {
     const { parents } = hierarchy[mut_index]!;
     if (parents[index] === object || parents.includes(object)) {
@@ -206,8 +208,9 @@ export function getCyclicReferenceDepth(
  * @param meta - The meta data.
  * @returns The hierarchy array or undefined.
  */
-export function getMetaDataHierarchy(meta: unknown): ReadonlyArray<HierarchyValue> | undefined {
-  return (meta as { hierarchy?: ReadonlyArray<HierarchyValue> } | undefined)?.hierarchy;
+export function getMetaDataHierarchy(meta: unknown): ReadonlyArray<DeepMergeMergeInfo> | undefined {
+  const hierarchy = (meta as { hierarchy?: unknown } | undefined)?.hierarchy;
+  return Array.isArray(hierarchy) ? hierarchy : undefined;
 }
 
 /**
@@ -216,15 +219,16 @@ export function getMetaDataHierarchy(meta: unknown): ReadonlyArray<HierarchyValu
 export const DEFAULT_MAX_DEPTH = 1000;
 
 /**
- * Get the nested merge depth from the meta data hierarchy.
+ * Whether the current nested depth has reached the configured maximum.
  *
  * The hierarchy is the single source of truth for depth. The default updater
  * always rebuilds it, even over a custom updater's result, so its depth is
  * authoritative regardless of what a custom updater returns.
  *
+ * @param maxDepth - The configured maximum depth (`Infinity` disables the cap).
  * @param hierarchy - The hierarchy read from the meta data, if available.
- * @returns The hierarchy depth, or 0.
+ * @returns Whether the cap applies.
  */
-export function getMetaDataNestedDepth(hierarchy: ReadonlyArray<HierarchyValue> | undefined): number {
-  return hierarchy?.length ?? 0;
+export function isMaxDepthReached(maxDepth: number, hierarchy: ReadonlyArray<DeepMergeMergeInfo> | undefined): boolean {
+  return (hierarchy?.length ?? 0) >= maxDepth;
 }

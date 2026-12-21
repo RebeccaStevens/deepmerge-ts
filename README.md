@@ -70,7 +70,7 @@ bunx jsr add @rebeccastevens/deepmerge
 - Map and Set merging support.
 - Circular reference support.
 - Security safeguards.
-- Recursion depth limit (defaults to `1000`) to prevent stack exhaustion.
+- Recursion depth limit (defaults to `1000`) to prevent stack exhaustion; reaching it throws `DeepMergeMaxDepthError` unless `onMaxDepth` handles it.
 - High-performance `deepmergeFastUnsafe` variants for trusted data.
 - Customized merging.
 
@@ -170,15 +170,17 @@ For proper type inference when merging objects, use `type` aliases instead of `i
 
 ### High-Performance "FastUnsafe" Variants
 
-For performance-critical code where inputs are trusted and non-circular, we provide high-performance variants that skip
-circular reference tracking, depth limits, prototype pollution safeguards, and metadata allocations:
+For performance-critical code where inputs are trusted, non-circular and regular, we provide high-performance variants
+that skip circular reference tracking, depth limits, prototype pollution safeguards, and metadata allocations:
 
 - `deepmergeFastUnsafe` & `deepmergeFastUnsafeCustom`
 - `deepmergeIntoFastUnsafe` & `deepmergeIntoFastUnsafeCustom`
 
 > [!WARNING]
-> Only use these functions with **trusted, non-circular data**. Using with untrusted user data can result in security
-> vulnerabilities such as prototype pollution and Denial of Service (DoS) from unbounded recursion / stack overflow.
+> Only use these functions with **trusted, non-circular, regular data**. Regular means plain objects, arrays, maps and
+> sets - no proxies, getters, sealed/frozen containers or objects with locked keys. Using with untrusted user data can
+> result in security vulnerabilities such as prototype pollution and Denial of Service (DoS) from unbounded recursion /
+> stack overflow; irregular containers can make the merge throw or silently skip writes.
 
 See [API docs](./docs/API.md#high-performance-fastunsafe-variants) for more details.
 

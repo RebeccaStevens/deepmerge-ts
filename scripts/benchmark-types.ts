@@ -155,11 +155,11 @@ const runTscForScenario = (scenario: string): Metrics => {
  */
 const runScenario = (scenario: string, runCount: number): Metrics => {
   const runs: Metrics[] = [];
-  for (let index = 0; index < runCount; index++) {
+  for (let mut_index = 0; mut_index < runCount; mut_index++) {
     const metrics = runTscForScenario(scenario);
     runs.push(metrics);
     console.log(
-      `    run ${index + 1}/${runCount}: total ${metrics["Total time"].toFixed(2)}s, instantiations ${metrics.Instantiations}`,
+      `    run ${mut_index + 1}/${runCount}: total ${metrics["Total time"].toFixed(2)}s, instantiations ${metrics.Instantiations}`,
     );
   }
   const aggregated = {} as Metrics;
@@ -215,7 +215,7 @@ const printComparison = (scenarios: ReadonlyArray<string>, metrics: ScenarioMetr
       `  baseline was recorded with typescript ${baseline.typescript} (current ${TYPESCRIPT_VERSION}) — deltas not shown`,
     );
   }
-  let regressionCount = 0;
+  let mut_regressionCount = 0;
   for (const scenario of scenarios) {
     const baselineMetrics = baseline.scenarios[scenario];
     const currentMetrics = metrics[scenario];
@@ -236,7 +236,7 @@ const printComparison = (scenarios: ReadonlyArray<string>, metrics: ScenarioMetr
         (COUNTER_NAMES as ReadonlyArray<string>).includes(name) &&
         deltaPercent > REGRESSION_THRESHOLD_PERCENT;
       if (isRegression) {
-        regressionCount++;
+        mut_regressionCount++;
       }
       const marker = isRegression ? "  REGRESSION" : "";
       console.log(
@@ -246,8 +246,8 @@ const printComparison = (scenarios: ReadonlyArray<string>, metrics: ScenarioMetr
   }
   console.log("");
   console.log(
-    regressionCount > 0
-      ? `${regressionCount} metric(s) over the ${REGRESSION_THRESHOLD_PERCENT}% threshold — informational only, CI is not failed.`
+    mut_regressionCount > 0
+      ? `${mut_regressionCount} metric(s) over the ${REGRESSION_THRESHOLD_PERCENT}% threshold — informational only, CI is not failed.`
       : "No metrics over the regression threshold.",
   );
 };

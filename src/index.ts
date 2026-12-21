@@ -37,6 +37,5 @@ export type {
   DeepMergeSetsDefaultHKT,
   DeepMergeValueReference,
   GetDeepMergeFunctionsURIs,
-  HierarchyValue,
 } from "./types/index.ts";
 export type { FilterOut } from "./types/utils.ts";

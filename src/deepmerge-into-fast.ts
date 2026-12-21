@@ -1,6 +1,12 @@
 import { actionsInto as actions } from "./actions.ts";
-import { defaultFilterValues, defaultMetaDataUpdaterFast, resolveCustomMergeFunctions } from "./defaults/general.ts";
+import {
+  defaultFilterValues,
+  defaultMetaDataUpdaterFast,
+  isDefaultMergeSignal,
+  resolveCustomMergeFunctions,
+} from "./defaults/general.ts";
 import { mergeIntoFunctionsFast as defaultMergeIntoFunctionsFast } from "./defaults/into-fast.ts";
+import { applyRootResult } from "./root-write-back.ts";
 import type {
   DeepMergeFunctionsDefaultURIs,
   DeepMergeHKT,
@@ -26,10 +32,11 @@ const defaultDeepmergeIntoFastUnsafe = /* #__PURE__ */ deepmergeIntoFastUnsafeCu
  * - **No metadata tracking:** Metadata updates and custom metadata tracking are bypassed, avoiding metadata object allocations.
  * - **No prototype pollution interception:** Assumes trusted data and directly assigns properties.
  *
- * @warning Only use this function with **trusted, non-circular data**.
+ * @warning Only use this function with **trusted, non-circular, regular data** (plain objects, arrays, maps and sets).
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
  * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
+ * - **Irregular containers:** Proxies, getters, sealed or frozen objects and locked keys can make the merge throw or silently skip writes.
  * @param target - This object will be mutated with the merge result.
  * @param objects - The objects to merge into the target.
  */
@@ -44,10 +51,11 @@ export function deepmergeIntoFastUnsafe<T extends object>(target: T, ...objects:
  * - **No metadata tracking:** Metadata updates and custom metadata tracking are bypassed, avoiding metadata object allocations.
  * - **No prototype pollution interception:** Assumes trusted data and directly assigns properties.
  *
- * @warning Only use this function with **trusted, non-circular data**.
+ * @warning Only use this function with **trusted, non-circular, regular data** (plain objects, arrays, maps and sets).
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
  * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
+ * - **Irregular containers:** Proxies, getters, sealed or frozen objects and locked keys can make the merge throw or silently skip writes.
  * @param target - This object will be mutated with the merge result.
  * @param objects - The objects to merge into the target.
  */
@@ -83,10 +91,11 @@ export function deepmergeIntoFastUnsafeCustom(): <Target extends object, Ts exte
  * - **No metadata tracking:** Metadata updates and custom metadata tracking are bypassed, avoiding metadata object allocations.
  * - **No prototype pollution interception:** Assumes trusted data and directly assigns properties.
  *
- * @warning Only use this function with **trusted, non-circular data**.
+ * @warning Only use this function with **trusted, non-circular, regular data** (plain objects, arrays, maps and sets).
  * Using this function with untrusted user data can result in serious security vulnerabilities:
  * - **Prototype pollution:** Prototype pollution safeguards are omitted for speed; malicious keys like `__proto__` can pollute object prototypes.
  * - **Denial of Service (DoS):** Circular reference detection and recursion depth limits are disabled; cyclic input can recurse indefinitely, and sufficiently deep acyclic input can exhaust the stack.
+ * - **Irregular containers:** Proxies, getters, sealed or frozen objects and locked keys can make the merge throw or silently skip writes.
  * @param options - The options on how to customize the merge function.
  * @returns A customized deepmergeIntoFastUnsafe function.
  */
@@ -103,11 +112,12 @@ export function deepmergeIntoFastUnsafeCustom<BaseTs = unknown>(
     target: Target,
     ...objects: Ts
   ): void {
-    mergeUnknownsIntoFast<ReadonlyArray<unknown>, typeof utils, undefined>(
-      { value: target },
-      [target, ...objects],
-      utils,
-    );
+    const root: DeepMergeValueReference<unknown> = { value: target };
+    mergeUnknownsIntoFast<ReadonlyArray<unknown>, typeof utils, undefined>(root, [target, ...objects], utils);
+
+    // Same write-back as the standard variant: a replaced root reference must
+    // reach the caller's target instead of being dropped.
+    applyRootResult(target, root.value);
   }
 
   return customizedDeepmergeIntoFast;
@@ -139,7 +149,8 @@ function getUtilsFast(
         : typeof options.filterValues === "function"
           ? options.filterValues
           : defaultFilterValues,
-    maxDepth: undefined,
+    maxDepth: Infinity,
+    onMaxDepth: undefined,
     actions,
   };
 }
@@ -326,7 +337,7 @@ function mergeOthersIntoFast<
 >(mut_target: DeepMergeValueReference<unknown>, values: ReadonlyArray<unknown>, utils: U) {
   const action = utils.mergeFunctions.mergeOthers(mut_target, values, utils, undefined);
 
-  if (action === actions.defaultMerge || mut_target.value === actions.defaultMerge) {
+  if (isDefaultMergeSignal(action, mut_target)) {
     utils.defaultMergeFunctions.mergeOthers(mut_target, values);
   }
 }

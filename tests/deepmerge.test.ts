@@ -682,6 +682,32 @@ describe("deepmerge", () => {
     expect(merged.a0, "Safe output").not.toBe(true);
   });
 
+  it("guards against prototype pollution with 3 or more records", () => {
+    const payload = '{"__proto__":{"a0":true}}';
+    const x: any = JSON.parse(payload);
+
+    const merged: any = deepmerge(x, { b: 2 }, { c: 3 });
+
+    expect(merged.b).toBe(2);
+    expect(merged.c).toBe(3);
+    expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    expect(Object.hasOwn(merged, "__proto__")).toBe(true);
+    expect(({} as any).a0).not.toBe(true);
+    expect(merged.a0).not.toBe(true);
+  });
+
+  it("keeps own __proto__ keys safe while resolving cyclic references", () => {
+    const a: any = {};
+    a.self = a;
+    const plain: any = JSON.parse('{"__proto__":{"a0":true}}');
+
+    const merged: any = deepmerge(a, { self: plain });
+
+    expect(Object.getPrototypeOf(merged.self)).toBe(Object.prototype);
+    expect(Object.hasOwn(merged.self, "__proto__")).toBe(true);
+    expect(({} as any).a0).not.toBe(true);
+  });
+
   it("merges Object.create(null) objects", () => {
     const a = Object.assign(Object.create(null) as { foo: number }, { foo: 1 });
     const b = Object.assign(Object.create(null) as { bar: number }, { bar: 2 });

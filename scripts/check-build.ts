@@ -10,9 +10,9 @@ import { join } from "node:path";
 const DIST_SENTINEL = "dist/index.mjs";
 const SRC_DIR = "src";
 
-let distMtime = 0;
+let mut_distMtime = 0;
 try {
-  distMtime = statSync(DIST_SENTINEL).mtimeMs;
+  mut_distMtime = statSync(DIST_SENTINEL).mtimeMs;
 } catch {
   // dist doesn't exist yet
 }
@@ -21,7 +21,7 @@ const srcFiles: string[] = readdirSync(SRC_DIR, { withFileTypes: true, recursive
   .filter((entry: Dirent) => entry.isFile() && entry.name.endsWith(".ts"))
   .map((entry: Dirent) => join(entry.parentPath, entry.name));
 
-const stale: boolean = distMtime === 0 || srcFiles.some((file: string) => statSync(file).mtimeMs > distMtime);
+const stale: boolean = mut_distMtime === 0 || srcFiles.some((file: string) => statSync(file).mtimeMs > mut_distMtime);
 
 if (stale) {
   console.log("Build is out of date — rebuilding...");
