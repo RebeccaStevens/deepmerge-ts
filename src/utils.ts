@@ -92,10 +92,13 @@ export function getKeysOfObjects(objects: ReadonlyArray<object>): Set<PropertyKe
  * @returns The keys of the given object.
  */
 export function getKeysOfObject(object: object): PropertyKey[] {
-  const symbols = Object.getOwnPropertySymbols(object).filter((symbol) =>
-    Object.prototype.propertyIsEnumerable.call(object, symbol),
-  );
-  return [...Object.keys(object), ...symbols];
+  const keys: PropertyKey[] = Object.keys(object);
+  for (const symbol of Object.getOwnPropertySymbols(object)) {
+    if (Object.prototype.propertyIsEnumerable.call(object, symbol)) {
+      keys.push(symbol);
+    }
+  }
+  return keys;
 }
 
 /**
@@ -175,6 +178,11 @@ export function getCyclicReferenceDepth(
 ): number {
   // If there is no hierarchy, then there can be no cyclic reference.
   if (hierarchy === undefined || hierarchy.length === 0) {
+    return 0;
+  }
+
+  // Only objects can be cyclic: a primitive never equals an ancestor container.
+  if (typeof object !== "object" || object === null) {
     return 0;
   }
 
