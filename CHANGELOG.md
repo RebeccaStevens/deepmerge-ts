@@ -1,6 +1,37 @@
 # Changelog
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+# [9.0.0](https://github.com/RebeccaStevens/deepmerge-ts/compare/v8.0.3...v9.0.0) (2026-12-26)
+
+### Bug Fixes
+
+* apply the root merge result to the deepmergeInto target safely ([39454a8](https://github.com/RebeccaStevens/deepmerge-ts/commit/39454a8d352cb4e0c5739135fcd351d8b7b4b78d))
+
+### Features
+
+* compose custom metaDataUpdater with built-in meta data fields ([fe78503](https://github.com/RebeccaStevens/deepmerge-ts/commit/fe785033afb15cfe8743f7b1a749f1648802587a))
+* drop the deprecated getKeys and DeepMergeMetaMetaData aliases ([c74c54b](https://github.com/RebeccaStevens/deepmerge-ts/commit/c74c54b1b83fdb16705aed2f6b9c3386bc20dd61))
+* enforce maxDepth from the merge hierarchy and add onMaxDepth ([1ac02ed](https://github.com/RebeccaStevens/deepmerge-ts/commit/1ac02ed62aa8b1292a4ce594eabd29aaf57ace71))
+
+### Performance Improvements
+
+* skip the cyclic-reference scan for primitive values and trim key arrays ([88fe66a](https://github.com/RebeccaStevens/deepmerge-ts/commit/88fe66a9baf52f4e6fc37eeda8cf4dc13c6313e4))
+
+### BREAKING CHANGES
+
+* `DeepMergeMetaMetaData` has been removed; use `DeepMergeMergeInfo` instead.
+* `DeepMergeRootMetaData` has been removed; use
+  `DeepMergeBuiltInMetaData | undefined`.
+* `getKeys` has been removed; use `getKeysOfObjects` instead.
+* `HierarchyValue` has been removed; use `DeepMergeMergeInfo`.
+* exceeding `maxDepth` now throws `DeepMergeMaxDepthError`
+  (exported from the entry point) unless an `onMaxDepth` handler is provided.
+  Previously the cap silently fell back to the last-wins merge; provide
+  `onMaxDepth` to handle it instead.
+* meta data returned by a custom `metaDataUpdater` must be a
+  plain object. Array and primitive meta data are no longer supported; wrap
+  them in a field of the returned object instead.
+
 ## [8.0.3](https://github.com/RebeccaStevens/deepmerge-ts/compare/v8.0.2...v8.0.3) (2026-12-19)
 
 
