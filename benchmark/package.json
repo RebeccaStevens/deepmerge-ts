@@ -22,8 +22,8 @@
     "ts-deepmerge": "^8.0.0"
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
-    "tinybench": "6.2.2",
+    "@types/node": "22.20.8",
+    "tinybench": "6.2.6",
     "typescript": "5.9.3"
   }
 }
